@@ -181,6 +181,11 @@ const picks = k => ASK[k].o.map(([e, w], i) =>
 // Already answered: that button is lit; tap another to change it, tap it again to clear it (Ori, 2026-12-17).
 const askSheet = k => { const v = day()[k];
   sheet(`<h3>${ASK[k].t}</h3><div class="acts">${picks(k).replace(v != null && k !== 'gut' ? `data-v="${v}" role="button"` : '\0', `data-v="${v}" role="button" aria-pressed="true"`)}</div><div class="lnk" data-act="close" role="button">Close</div>`); };
+// The Feel tile: one card for how you feel, last night and today (Ori, 2026-12-17). Your answers are lit;
+// tap another to change, tap a lit one to clear. Marco's morning and evening questions fill in the same answers.
+function feelSheet() { const D = day();
+  const row = (k, lab) => `<div class="flab soft">${lab}</div><div class="acts">${picks(k).replace(D[k] != null ? `data-v="${D[k]}" role="button"` : '\0', `data-v="${D[k]}" role="button" aria-pressed="true"`)}</div>`;
+  sheet(`<h3>How are you?</h3><div class="feel2">${row('sleep', 'Sleep last night')}${row('day', 'Today')}</div><div class="lnk" data-act="close" role="button">Done</div>`); }
 // Step 2 in the Feel card, right after a Rough or Meh answer (Ori, 2026-12-17).
 const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
   sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
@@ -254,7 +259,7 @@ const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="
 const todoList = () => sheet(`<h3>To-dos</h3><div class="tl">${S.todos.filter(x => !x.done).map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${i ? `<a class="up" data-act="up" data-id="${x.id}" role="button" aria-label="Do first">${UP}</a>` : '<span class="soft first">first</span>'}</div>`).join('')}</div><div class="hint soft">Hold to move · swipe left to delete</div><div class="lnk" data-act="close" role="button">Close</div>`);
 const logSheet = () => sheet(`<h3>Log</h3><div class="logs">
   <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${S.habits.length < 6 ? '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>' : ''}
-  <div data-act="ask" data-k="sleep" role="button"><span>😴</span>Sleep</div></div>
+</div>
   <div class="lnk" data-act="close" role="button">Close</div>`);
 
 // ---------- press and hold a to-do, then drag it to a new place ----------
@@ -457,24 +462,30 @@ function act(a, el) {
     }
     case 'ans': {
       const k = el.dataset.k, v = +el.dataset.v, inSheet = !!el.closest('#sheet');
-      if (el.getAttribute('aria-pressed') === 'true') { delete D[k]; if (k === 'day') { delete D.gut; delete D.dayAt; } closeSheet(); render(); break; }
+      const feel = !!el.closest('.feel2');
+      if (el.getAttribute('aria-pressed') === 'true') { delete D[k]; if (k === 'day') { delete D.gut; delete D.dayAt; } save(); render(); if (feel) feelSheet(); else closeSheet(); break; }
       answer(k, v);
-      if (inSheet && k === 'day' && v < 3) gutStep(); else if (inSheet) closeSheet();
+      if (inSheet && k === 'day' && v < 3) gutStep(); else if (feel) feelSheet(); else if (inSheet) closeSheet();
       break;
     }
     case 'gutskip': D.skip = [...D.skip.filter(i => i !== 'gut'), 'gut']; closeSheet(); break;
     case 'habit':
       if (!h) return;
-      if (h.check) { askSheet('day'); return; }
+      if (h.check) { feelSheet(); return; }
       if (D.done[h.id]) { habitCard(h); return; }
       doneHabit(h); S.tapped = true;
       break;
     case 'undo': if (h && D.done[h.id]) { delete D.done[h.id]; closeSheet(); toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
     case 'ww': showWorks(); return;
-    case 'boop':                                          // tap Marco: his happy face, same colour, a squishy bounce (like the desk Marco)
-      boopM = Date.now(); buzz(); clearTimeout(boopT);
-      boopT = setTimeout(() => { boopM = null; if (document.getElementById('sheet').hidden) render(); }, 1300);
-      render(); return;
+    case 'boop': {                                        // tap Marco: happy face in his own colour + one smooth squish.
+      const w = document.querySelector('.mw'), box = w?.querySelector('.mbox');    // Only the face changes (no full redraw).
+      if (!box) return;
+      const draw = joy => { box.innerHTML = marco(mood(), S.habits.length, doneN(), { joy }); };
+      boopM = 1; buzz(); clearTimeout(boopT); draw(true);
+      w.classList.remove('boop', 'hop'); void w.offsetWidth; w.classList.add('boop');
+      boopT = setTimeout(() => { boopM = null; w.classList.remove('boop'); if (box.isConnected) draw(false); }, 1100);
+      return;
+    }
     case 'todo': if (!t) return; t.done = true; toast(line('todo', spicy())); closeSheet(); break;
     case 'all': todoList(); return;
     case 'up': {
