@@ -178,10 +178,9 @@ addEventListener('popstate', () => {
 });
 const picks = k => ASK[k].o.map(([e, w], i) =>
   `<div class="pick3" data-act="ans" data-k="${k}" data-v="${k === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('');
-// Already answered: show it (lit up) so you remember, tap another to change it, or Undo (Ori, 2026-12-17).
-const askSheet = k => { const v = day()[k], had = v != null && k !== 'gut', [e, w] = had ? ASK[k].o[v - 1] : [];
-  sheet(`<h3>${ASK[k].t}</h3>${had ? `<div class="soft hc-sub">${e} ${w}, saved · tap to change</div>` : ''}<div class="acts">${picks(k).replace(had ? `data-v="${v}" role="button"` : '\0', `data-v="${v}" role="button" aria-pressed="true"`)}</div>
-    ${had ? `<div class="lnk" data-act="clear" data-k="${k}" role="button">↺ Undo</div>` : '<div class="lnk" data-act="close" role="button">Close</div>'}`); };
+// Already answered: that button is lit; tap another to change it, tap it again to clear it (Ori, 2026-12-17).
+const askSheet = k => { const v = day()[k];
+  sheet(`<h3>${ASK[k].t}</h3><div class="acts">${picks(k).replace(v != null && k !== 'gut' ? `data-v="${v}" role="button"` : '\0', `data-v="${v}" role="button" aria-pressed="true"`)}</div><div class="lnk" data-act="close" role="button">Close</div>`); };
 // Step 2 in the Feel card, right after a Rough or Meh answer (Ori, 2026-12-17).
 const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
   sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
@@ -458,11 +457,11 @@ function act(a, el) {
     }
     case 'ans': {
       const k = el.dataset.k, v = +el.dataset.v, inSheet = !!el.closest('#sheet');
+      if (el.getAttribute('aria-pressed') === 'true') { delete D[k]; if (k === 'day') { delete D.gut; delete D.dayAt; } closeSheet(); render(); break; }
       answer(k, v);
       if (inSheet && k === 'day' && v < 3) gutStep(); else if (inSheet) closeSheet();
       break;
     }
-    case 'clear': { const k = el.dataset.k; delete D[k]; if (k === 'day') { delete D.gut; delete D.dayAt; } closeSheet(); toast('Cleared'); break; }
     case 'gutskip': D.skip = [...D.skip.filter(i => i !== 'gut'), 'gut']; closeSheet(); break;
     case 'habit':
       if (!h) return;
