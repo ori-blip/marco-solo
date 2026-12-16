@@ -1,5 +1,5 @@
 ﻿// sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
-const CACHE = 'solo-20261216120803';
+const CACHE = 'solo-20261216123251';
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js',
   'src/nudge.js', 'src/config.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 

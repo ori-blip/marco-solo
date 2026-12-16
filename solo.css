@@ -128,7 +128,12 @@ body{max-width:430px;margin:0 auto}
 .ch-in input{flex:1;height:52px;border-radius:26px;border:0;background:rgba(246,238,243,.07);color:#F6EEF3;padding:0 18px;font:16px Inter,sans-serif;outline:none}
 .ch-in input::placeholder{color:rgba(246,238,243,.5)}
 .ch-in button{width:52px;height:52px;border-radius:50%;border:0;background:#C3B1FF;display:grid;place-items:center;flex:none}
-.chat.rec .ch-in button{animation:chd 1s infinite}
+.ch-in button:disabled{opacity:.35}
+.ch-cam{width:44px;height:52px;display:grid;place-items:center;flex:none;cursor:pointer}
+.ch-in{padding-left:8px}
+.ch-pv{position:relative;width:max-content;margin:0 0 0 18px}.ch-pv img{display:block;height:72px;border-radius:14px}
+.ch-pv a{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;background:#2A2232;color:#F6EEF3;display:grid;place-items:center;font-size:13px;cursor:pointer}
+.ch-ph{display:block;max-width:180px;border-radius:14px;margin:-3px -6px 6px}
 .ch-try{display:block;width:max-content;max-width:100%;margin-top:10px;padding:9px 14px;border-radius:16px;border:1.5px solid #C3B1FF;color:#C3B1FF;font-size:14px;font-weight:700;cursor:pointer;transition:transform .12s}
 .ch-try:active{transform:scale(.96)}
 .ch-tag.no{background:rgba(242,190,58,.16);color:#F2BE3A}

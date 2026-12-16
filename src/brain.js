@@ -149,7 +149,7 @@ export function patterns(S, keys, today) {
     const via = sl.parts.filter(c => c.ends?.includes('day')).map(c => c.h);
     if (!via.length) return true;
     const rows = t.ks.map(k => row(k, t.xf(k), t.yf(k), `${t.ctl(k)}:${via.map(h => +done(k, h)).join('')}`));
-    return perm(rows, t.seed + 900).p < 0.05;                      // still there on its own: keep it
+    return perm(rows, t.seed + 900).p < 0.10;                      // still there on its own: keep it (lean to keeping)
   });
   const ranked = [...lines.values()].sort((a, b) => b.score - a.score || b.parts.length - a.parts.length);
   const out = ranked.slice(0, 3).map((L, i) => {
@@ -175,6 +175,8 @@ function weekCounts(S, h) {                                        // Mon-Sun: t
   return `${n(0, back + 1)} this week, ${n(back + 1, 7)} last week`;
 }
 
+// Food logged from photos or chat: [{ n, kcal, p }] per day. Returns the day's totals, or null.
+const food = D => D?.food?.length ? { kcal: D.food.reduce((a, f) => a + f.kcal, 0), p: D.food.reduce((a, f) => a + f.p, 0) } : null;
 export function digest(S, now = new Date()) {
   const L = dayNow(now), A = aliases(S), keys = lastDays(42, L), today = dk(L), T = S.days[today] || { done: {}, skip: [] };
   const name = id => S.habits.find(h => h.id === id)?.name ?? (S.gone || []).find(g => g.id === id)?.name;
@@ -185,7 +187,8 @@ export function digest(S, now = new Date()) {
   const rows = keys.filter(k => k !== today && S.days[k]).map(k => {
     const D = S.days[k], ids = Object.keys(D.done || {}).filter(id => D.done[id]);
     const hab = ids.map(id => A.hOf(id) || (name(id) ? `"${clean(name(id))}"` : null)).filter(Boolean);
-    return `${k.slice(5)} ${WD[new Date(k + 'T12:00').getDay()]}${D.sleep != null ? ` s${D.sleep}` : ''}${D.day != null ? ` d${D.day}` : ''}${D.gut != null ? ` g${D.gut}` : ''} ${hab.length ? hab.join(' ') : '-'}`;
+    const F = food(D);
+    return `${k.slice(5)} ${WD[new Date(k + 'T12:00').getDay()]}${D.sleep != null ? ` s${D.sleep}` : ''}${F ? ` f${F.kcal}/${F.p}` : ''}${D.day != null ? ` d${D.day}` : ''}${D.gut != null ? ` g${D.gut}` : ''} ${hab.length ? hab.join(' ') : '-'}`;
   });
   const openNow = S.habits.filter(h => !h.check && !T.done?.[h.id]).map(h => A.hOf(h.id));
   const later = (T.skip || []).map(id => A.hOf(id)).filter(Boolean);
@@ -195,12 +198,13 @@ export function digest(S, now = new Date()) {
     `now ${today} ${WD[L.getDay()]}, clock ${pad(now.getHours())}:${pad(now.getMinutes())} (the day starts at 4 AM), voice=${S.spicy ? 'spicy' : 'nice'}${T.day === 1 ? ', TODAY IS A ROUGH DAY: be kind, no teasing' : ''}`,
     `habits (${S.habits.length} of 6 max): ${hs.join(' · ')}`,
     `today: sleep ${T.sleep ?? '?'}, day ${T.day ?? '?'}${T.gut != null ? `, gut ${T.gut}` : ''}; done ${Object.keys(T.done || {}).map(id => A.hOf(id)).filter(Boolean).join(' ') || 'nothing yet'}; open ${openNow.join(' ') || 'none'}${later.length ? `; tapped Later on ${later.join(' ')}` : ''}`,
+    `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${f.kcal} kcal ${f.p}g protein`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
     `open to-dos in order: ${todos.length ? todos.join(' · ') : 'none'}`,
     `settings: voice ${S.spicy ? 'spicy' : 'nice'}; phone check-ins ${S.nudge?.on ? 'on' : 'off'} at wake=${hm(S.nudge?.wake ?? 510)} mid=${hm(S.nudge?.mid ?? 780)} eve=${hm(S.nudge?.eve ?? 1230)}`,
     `removed habits (history kept, can come back): ${(S.gone || []).map(g => `"${clean(g.name)}"`).join(' ') || 'none'}`,
     `suggested this week (don't offer again): ${(S.offered || []).filter(o => Date.now() - o.at < 7 * 864e5 && !S.habits.some(h => h.name.toLowerCase() === o.n.toLowerCase())).map(o => `"${clean(o.n)}"`).join(' ') || 'none'}`,
     `remembered: ${(S.notes || []).length ? S.notes.map(n => clean(n)).join(' · ') : 'nothing yet'}`,
-    `past days, newest first. s = sleep the night before (1 rough, 2 okay, 3 great), d = how the day went (same scale), g = after a rough day, was the gut part of it (1 yes, 0 no); then habits ticked; "-" = app opened, nothing ticked. Days not listed = app not opened. Unticked can also mean forgot to tick.`,
+    `past days, newest first. s = sleep the night before (1 rough, 2 okay, 3 great), d = how the day went (same scale), f = food logged (kcal/protein g, only what was logged), g = after a rough day, was the gut part of it (1 yes, 0 no); then habits ticked; "-" = app opened, nothing ticked. Days not listed = app not opened. Unticked can also mean forgot to tick.`,
     ...(rows.length ? rows : ['(none yet)']),
     `gut: part of ${gutYes} of ${rough.length} rough days`,
     `patterns (forward in time, one line per thing they can change; [strong] = probably real, [hint] = could be coincidence): ${p.length ? '\n' + p.join('\n') : 'not enough data yet'}`,

@@ -344,6 +344,17 @@ function chatAct({ k, v, d, to } = {}, dayKey = todayKey(), A0) {
       S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);
       S.habits = S.habits.filter(x => x !== h); return `Removed habit: ${h.name} (history kept)`;
     case 'habit_rename': if (!h || !newName) return no('rename that habit'); { const old = h.name; h.name = newName; h.kind = 'any'; return `Renamed: ${old} → ${newName}`; }
+    case 'food': {                                               // v = what it was, to = "kcal|protein grams"
+      const m = /^(\d{1,4})\|(\d{1,3})$/.exec(newName.replace(/\s/g, ''));
+      if (!text || !m || +m[1] > 5000) return no('log that food');
+      const F = keep(); F.food = [...(F.food || []), { n: text, kcal: +m[1], p: +m[2] }].slice(-20);
+      return `🍽 ${text}: ${m[1]} kcal, ${m[2]}g protein${when}`;
+    }
+    case 'food_remove': {
+      const i = (D.food || []).findLastIndex(f => norm(f.n) === norm(v));
+      if (i < 0) return no('find that food');
+      const [f] = D.food.splice(i, 1); return `Removed: ${f.n}${when}`;
+    }
     case 'voice': if (!['spicy', 'nice'].includes(text)) return no('change my voice'); S.spicy = text === 'spicy'; return `Voice: ${text}`;
     case 'nudge_time': {                                         // to = "HH:MM"
       const R = { wake: [360, 660], mid: [660, 900], eve: [1080, 1290] }[text], m = /^(\d{1,2}):(\d{2})$/.exec(newName);
