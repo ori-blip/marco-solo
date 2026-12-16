@@ -151,8 +151,27 @@ function home() {
 }
 
 // ---------- sheets ----------
-function sheet(html) { const o = document.getElementById('sheet'); o.querySelector('.sh').innerHTML = html; o.hidden = false; }
-const closeSheet = () => { document.getElementById('sheet').hidden = true; };
+// Back goes back one step (Ori, 2026-12-17, the Bowerbird rule): every sheet adds one Back step, so the phone's Back
+// returns to the sheet before it (Backup -> Settings), then closes it. Only from home does Back leave the app.
+// A sheet redrawing itself (same title) is not a new step.
+const shBack = []; let shSkip = 0;
+const titleOf = s => (s.match(/<h3>(.*?)<\/h3>/) || [])[1];
+function sheet(html) {
+  const o = document.getElementById('sheet'), sh = o.querySelector('.sh');
+  if (o.hidden) { shBack.length = 0; history.pushState({ sheet: 1 }, ''); }
+  else if (titleOf(sh.innerHTML) !== titleOf(html)) { shBack.push(sh.innerHTML); history.pushState({ sheet: 1 }, ''); }
+  sh.innerHTML = html; o.hidden = false;
+}
+const closeSheet = () => {
+  const o = document.getElementById('sheet'); if (o.hidden) return;
+  o.hidden = true; const n = shBack.length + 1; shBack.length = 0;
+  shSkip++; history.go(-n);   // take our steps back off (one popstate for the whole jump)
+};
+addEventListener('popstate', () => {
+  if (shSkip) { shSkip--; return; }
+  const o = document.getElementById('sheet'); if (o.hidden) return;
+  if (shBack.length) o.querySelector('.sh').innerHTML = shBack.pop(); else o.hidden = true;
+});
 const askSheet = k => sheet(`<h3>${ASK[k].t}</h3><div class="acts">${ASK[k].o.map(([e, w], i) =>
   `<div class="pick3" data-act="ans" data-k="${k}" data-v="${k === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('')}</div><div class="lnk" data-act="close" role="button">Close</div>`);
 const nameSheet = (what) => {
