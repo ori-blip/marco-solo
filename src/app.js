@@ -4,7 +4,7 @@ import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
 import { line, say, kind } from './voice.js';
 import * as N from './nudge.js';
 import { openChat } from './chat.js';
-import { digest, aliases, todayKey, dayNow, insights } from './brain.js';
+import { digest, aliases, todayKey, dayNow, insights, tidy } from './brain.js';
 import { openWorks } from './works.js';
 import { CLOUD } from './config.js';
 import * as B from './backup.js';
@@ -26,22 +26,6 @@ const fresh = () => ({
 });
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
-// Repair saved data (old versions, a bad backup, a bad AI action): no NaN, no ghosts, nothing that can crash a screen.
-function tidy(x) {
-  const ok = (v, a, b) => Number.isInteger(+v) && +v >= a && +v <= b && v !== '' && v != null;
-  x.habits = (Array.isArray(x.habits) ? x.habits : []).filter(h => h && h.id != null && String(h.name ?? '').trim()).slice(0, 6);
-  x.todos = (Array.isArray(x.todos) ? x.todos : []).filter(t => t && t.id != null && String(t.name ?? '').trim());
-  const days = {};
-  for (const [k, D] of Object.entries(x.days && typeof x.days === 'object' ? x.days : {})) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(k) || !D || typeof D !== 'object') continue;
-    D.done = D.done && typeof D.done === 'object' ? D.done : {}; D.skip = Array.isArray(D.skip) ? D.skip : [];
-    for (const f of ['sleep', 'day']) if (D[f] != null) { if (ok(D[f], 1, 3)) D[f] = +D[f]; else delete D[f]; }
-    if (D.gut != null) { if (ok(D.gut, 0, 1)) D.gut = +D.gut; else delete D.gut; }
-    if (D.food != null && !Array.isArray(D.food)) delete D.food;
-    days[k] = D;
-  }
-  x.days = days; return x;
-}
 tidy(S);
 S.v ??= 1; S.notes ??= []; S.gone ??= []; S.bk ??= B.newCode(); S.known ??= [];
 S.tapped ??= Object.values(S.days).some(D => Object.keys(D.done || {}).length > 0);   // has ticked a habit before                // older saves: add the newer fields

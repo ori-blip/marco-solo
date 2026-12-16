@@ -180,6 +180,7 @@ function weekCounts(S, h) {                                        // Mon-Sun: t
 const num = v => (Number.isFinite(+v) && +v > 0 ? Math.min(+v, 20000) : 0);       // a broken entry counts as 0, never NaN
 const food = D => D?.food?.length ? { kcal: Math.round(D.food.reduce((a, f) => a + num(f.kcal), 0)), p: Math.round(D.food.reduce((a, f) => a + num(f.p), 0)) } : null;
 export function digest(S, now = new Date()) {
+  S = tidy(structuredClone(S));
   const L = dayNow(now), A = aliases(S), keys = lastDays(42, L), today = dk(L), T = S.days[today] || { done: {}, skip: [] };
   const name = id => S.habits.find(h => h.id === id)?.name ?? (S.gone || []).find(g => g.id === id)?.name;
   const hs = S.habits.map((h, i) => h.check
@@ -200,7 +201,7 @@ export function digest(S, now = new Date()) {
     `now ${today} ${WD[L.getDay()]}, clock ${pad(now.getHours())}:${pad(now.getMinutes())} (the day starts at 4 AM), voice=${S.spicy ? 'spicy' : 'nice'}${T.day === 1 ? ', TODAY IS A ROUGH DAY: be kind, no teasing' : ''}`,
     `habits (${S.habits.length} of 6 max): ${hs.join(' · ')}`,
     `today: sleep ${T.sleep ?? '?'}, day ${T.day ?? '?'}${T.gut != null ? `, gut ${T.gut}` : ''}; done ${Object.keys(T.done || {}).map(id => A.hOf(id)).filter(Boolean).join(' ') || 'nothing yet'}; open ${openNow.join(' ') || 'none'}${later.length ? `; tapped Later on ${later.join(' ')}` : ''}`,
-    `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${f.kcal} kcal ${f.p}g protein`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
+    `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${num(f.kcal)} kcal ${num(f.p)}g protein`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
     `open to-dos in order: ${todos.length ? todos.join(' · ') : 'none'}`,
     `settings: voice ${S.spicy ? 'spicy' : 'nice'}; phone check-ins ${S.nudge?.on ? 'on' : 'off'} at wake=${hm(S.nudge?.wake ?? 510)} mid=${hm(S.nudge?.mid ?? 780)} eve=${hm(S.nudge?.eve ?? 1230)}`,
     `removed habits (history kept, can come back): ${(S.gone || []).map(g => `"${clean(g.name)}"`).join(' ') || 'none'}`,
@@ -217,6 +218,7 @@ export function digest(S, now = new Date()) {
 // Only links that passed every check above. A habit with none yet is "testing" (about 21 days of data are needed).
 export const NEED_DAYS = 21;
 export function insights(S, now = new Date()) {
+  S = tidy(structuredClone(S));
   const L = dayNow(now), keys = lastDays(42, L), today = dk(L);
   const { real, split, D } = patterns(S, keys, today, true);
   const past = keys.filter(k => k !== today && S.days[k]);
@@ -256,4 +258,21 @@ export function insights(S, now = new Date()) {
     chain = { ...c, night: split === 3 ? 'Great' : 'Good' };
   }
   return { habits, chain, days: past.length };
+}
+
+// Repair saved data (old versions, a bad backup, a bad AI action): no NaN, no ghosts, nothing that can crash a screen.
+export function tidy(x) {
+  const ok = (v, a, b) => Number.isInteger(+v) && +v >= a && +v <= b && v !== '' && v != null;
+  x.habits = (Array.isArray(x.habits) ? x.habits : []).filter(h => h && h.id != null && String(h.name ?? '').trim()).slice(0, 6);
+  x.todos = (Array.isArray(x.todos) ? x.todos : []).filter(t => t && t.id != null && String(t.name ?? '').trim());
+  const days = {};
+  for (const [k, D] of Object.entries(x.days && typeof x.days === 'object' ? x.days : {})) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(k) || !D || typeof D !== 'object') continue;
+    D.done = D.done && typeof D.done === 'object' ? D.done : {}; D.skip = Array.isArray(D.skip) ? D.skip : [];
+    for (const f of ['sleep', 'day']) if (D[f] != null) { if (ok(D[f], 1, 3)) D[f] = +D[f]; else delete D[f]; }
+    if (D.gut != null) { if (ok(D.gut, 0, 1)) D.gut = +D.gut; else delete D.gut; }
+    if (D.food != null && !Array.isArray(D.food)) delete D.food;
+    days[k] = D;
+  }
+  x.days = days; return x;
 }
