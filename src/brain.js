@@ -177,7 +177,8 @@ function weekCounts(S, h) {                                        // Mon-Sun: t
 }
 
 // Food logged from photos or chat: [{ n, kcal, p }] per day. Returns the day's totals, or null.
-const food = D => D?.food?.length ? { kcal: D.food.reduce((a, f) => a + f.kcal, 0), p: D.food.reduce((a, f) => a + f.p, 0) } : null;
+const num = v => (Number.isFinite(+v) && +v > 0 ? Math.min(+v, 20000) : 0);       // a broken entry counts as 0, never NaN
+const food = D => D?.food?.length ? { kcal: Math.round(D.food.reduce((a, f) => a + num(f.kcal), 0)), p: Math.round(D.food.reduce((a, f) => a + num(f.p), 0)) } : null;
 export function digest(S, now = new Date()) {
   const L = dayNow(now), A = aliases(S), keys = lastDays(42, L), today = dk(L), T = S.days[today] || { done: {}, skip: [] };
   const name = id => S.habits.find(h => h.id === id)?.name ?? (S.gone || []).find(g => g.id === id)?.name;
@@ -247,6 +248,12 @@ export function insights(S, now = new Date()) {
       score: links.reduce((a, t) => a + size(t), 0), ...(links.length ? stat(links[0]) : {}), helps, hurts, days };
   }).sort((a, b) => (b.proven - a.proven) || (b.score - a.score) || (b.days - a.days));
   const sd = real.find(t => t.lever === 'sleep' && t.to === 'day' && t.gap > 0);
-  const chain = sd ? { big: `${Math.round(share(sd.ks.filter(k => sd.xf(k)), k => sd.yf(k) === 3) * 10)} of 10`, night: split === 3 ? 'Great' : 'Good' } : null;
+  // Great nights -> good days: "8 of 10 times" when most are; otherwise how many times likelier ("2× more good days").
+  let chain = null;
+  if (sd) {
+    const gw = share(sd.ks.filter(k => sd.xf(k)), k => sd.yf(k) === 3), gn = share(sd.ks.filter(k => !sd.xf(k)), k => sd.yf(k) === 3);
+    const c = gw >= .5 ? { big: `${Math.round(gw * 10)} of 10`, small: 'times' } : gn > 0 && gw / gn >= 1.2 ? { big: x(gw / gn), small: 'more good days' } : { big: 'Better', small: 'days after' };
+    chain = { ...c, night: split === 3 ? 'Great' : 'Good' };
+  }
   return { habits, chain, days: past.length };
 }

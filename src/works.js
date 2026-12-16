@@ -37,7 +37,7 @@ export function openWorks({ I, icon, onClose }) {
     <div class="wk-mid"><i style="flex:1"></i>
       ${cols.length ? `<div class="wk-card" style="grid-template-columns:repeat(${cols.length},1fr)">${cols.map(col).join('')}</div>` : '<div class="wk-sub" style="text-align:center">Add a habit to start</div>'}
       ${I.chain ? `<i style="flex:.43"></i><div class="wk-chain"><div class="wk-m">${BED}</div><span class="wk-ar">→</span><div class="wk-m">${SUN}</div>
-        <div><b>${I.chain.night} nights, good days</b><span><em>${I.chain.big}</em> times</span></div></div><i style="flex:1.57"></i>` : '<i style="flex:1"></i>'}
+        <div><b>${I.chain.night} nights, good days</b><span><em>${esc(I.chain.big)}</em> ${esc(I.chain.small)}</span></div></div><i style="flex:1.57"></i>` : '<i style="flex:1"></i>'}
     </div>
     <div class="wk-foot">${foot}</div>`;
   document.body.appendChild(el);

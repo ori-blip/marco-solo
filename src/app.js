@@ -26,6 +26,23 @@ const fresh = () => ({
 });
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
+// Repair saved data (old versions, a bad backup, a bad AI action): no NaN, no ghosts, nothing that can crash a screen.
+function tidy(x) {
+  const ok = (v, a, b) => Number.isInteger(+v) && +v >= a && +v <= b && v !== '' && v != null;
+  x.habits = (Array.isArray(x.habits) ? x.habits : []).filter(h => h && h.id != null && String(h.name ?? '').trim()).slice(0, 6);
+  x.todos = (Array.isArray(x.todos) ? x.todos : []).filter(t => t && t.id != null && String(t.name ?? '').trim());
+  const days = {};
+  for (const [k, D] of Object.entries(x.days && typeof x.days === 'object' ? x.days : {})) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(k) || !D || typeof D !== 'object') continue;
+    D.done = D.done && typeof D.done === 'object' ? D.done : {}; D.skip = Array.isArray(D.skip) ? D.skip : [];
+    for (const f of ['sleep', 'day']) if (D[f] != null) { if (ok(D[f], 1, 3)) D[f] = +D[f]; else delete D[f]; }
+    if (D.gut != null) { if (ok(D.gut, 0, 1)) D.gut = +D.gut; else delete D.gut; }
+    if (D.food != null && !Array.isArray(D.food)) delete D.food;
+    days[k] = D;
+  }
+  x.days = days; return x;
+}
+tidy(S);
 S.v ??= 1; S.notes ??= []; S.gone ??= []; S.bk ??= B.newCode(); S.known ??= [];
 S.tapped ??= Object.values(S.days).some(D => Object.keys(D.done || {}).length > 0);   // has ticked a habit before                // older saves: add the newer fields
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} N.sync(S.secret, snapshot()); B.schedule(S, CLOUD.key); };
@@ -130,7 +147,7 @@ function home() {
     title = 'All done'; sub = `<b>${n} of ${tot}</b> · Marco sleeps happy`;
   } else {
     const h = S.habits.find(x => !x.check && !isDone(x));
-    title = h ? say(h, spicy(), todayKey()) : 'Almost there';
+    title = h ? esc(say(h, spicy(), todayKey())) : 'Almost there';
     sub = S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap a habit when it’s done</b>';
   }
   const tiles = S.habits.map(h => {
@@ -244,7 +261,7 @@ async function restore(code) {
   try { restoring = await B.pull(code, CLOUD.key); }
   catch (e) { return backupSheet(e.message === 'none' ? 'No backup for that code.' : e.message === 'bad' ? 'Couldn’t open that backup.' : 'No connection. Try again.'); }
   const n = Object.keys(restoring.state.days || {}).length;
-  sheet(`<h3>Replace this phone’s data?</h3><div class="soft bk-note">${n} day${n === 1 ? '' : 's'} of history, ${restoring.state.habits.length} habits. What’s on this phone now is replaced.</div>
+  sheet(`<h3>Replace this phone’s data?</h3><div class="soft bk-note">${n} day${n === 1 ? '' : 's'} of history, ${(restoring.state.habits || []).length} habits. What’s on this phone now is replaced.</div>
     <div class="acts"><div class="pri" data-act="bkyes" role="button">Replace</div></div><div class="lnk" data-act="backup" role="button">Cancel</div>`);
 }
 const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
@@ -563,7 +580,10 @@ document.addEventListener('submit', e => { if (!e.target.dataset.form) return; e
   if (e.target.dataset.form === 'restore') return void restore(document.getElementById('bkc').value); act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
 document.addEventListener('change', e => { const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); } });
 document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-addEventListener('resize', () => render());
+// Small phones: home and the cards shrink evenly (solo.css --z) instead of squeezing (Ori, 2026-12-17). Designed for 360 x 660 and up.
+function scaleApp() { const z = Math.min(1, innerHeight / 660, innerWidth / 360); document.documentElement.style.setProperty('--z', z < .99 ? z.toFixed(3) : 1); }
+scaleApp();
+addEventListener('resize', () => { scaleApp(); render(); });
 document.fonts?.ready.then(fit);
 document.addEventListener('visibilitychange', async () => { if (!document.hidden) { await inbox(); save(); render(); setTimeout(checkNew, 400); } });
 setInterval(() => { if (!document.hidden && document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
