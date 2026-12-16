@@ -254,7 +254,7 @@ const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="
 const todoList = () => sheet(`<h3>To-dos</h3><div class="tl">${S.todos.filter(x => !x.done).map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${i ? `<a class="up" data-act="up" data-id="${x.id}" role="button" aria-label="Do first">${UP}</a>` : '<span class="soft first">first</span>'}</div>`).join('')}</div><div class="hint soft">Hold to move · swipe left to delete</div><div class="lnk" data-act="close" role="button">Close</div>`);
 const logSheet = () => sheet(`<h3>Log</h3><div class="logs">
   <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${S.habits.length < 6 ? '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>' : ''}
-  <div data-act="ask" data-k="sleep" role="button"><span>😴</span>Sleep</div><div data-act="ask" data-k="day" role="button"><span>🙂</span>How was today?</div></div>
+  <div data-act="ask" data-k="sleep" role="button"><span>😴</span>Sleep</div></div>
   <div class="lnk" data-act="close" role="button">Close</div>`);
 
 // ---------- press and hold a to-do, then drag it to a new place ----------
