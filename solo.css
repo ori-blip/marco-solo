@@ -194,3 +194,4 @@ body{max-width:430px;margin:0 auto}
 /* Boop: a squish and bounce, like the desk Marco's side button */
 .mw.boop .mb{transform-box:fill-box;transform-origin:50% 90%;animation:boop .9s cubic-bezier(.3,1.6,.5,1)}
 @keyframes boop{0%{transform:scale(1)}15%{transform:scale(1.12,.86)}35%{transform:scale(.92,1.1) translateY(-10px)}55%{transform:scale(1.04,.97)}75%{transform:scale(.99,1.01)}100%{transform:none}}
+.pick3[aria-pressed=true]{background:rgba(127,221,184,.16);box-shadow:inset 0 0 0 1.5px #7FDDB8;color:#7FDDB8}
