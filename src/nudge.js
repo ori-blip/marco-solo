@@ -7,7 +7,7 @@ export const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in win
 
 const call = (body) => fetch(FN, {
   method: body ? 'POST' : 'GET',
-  headers: { apikey: CLOUD.key, Authorization: `Bearer ${CLOUD.key}`, 'Content-Type': 'application/json' },
+  headers: { apikey: CLOUD.key, 'Content-Type': 'application/json' },
   body: body ? JSON.stringify(body) : undefined,
 }).then(r => { if (!r.ok) throw new Error('cloud ' + r.status); return r.json(); });
 

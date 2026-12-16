@@ -1,8 +1,8 @@
-// Solo Marco's own cloud (a separate Supabase project, never Eytan's Marco cloud).
+// Solo Marco's cloud: the Marco Supabase project, but only its solo_* tables and the solo-nudges function.
 // Empty = no cloud yet: the app works fully on this phone, only nudges are off.
 // The anon/publishable key is public by design; never put a service or secret key here.
 export const CLOUD = {
-  url: '',   // e.g. https://xxxx.supabase.co
-  key: '',   // the project's publishable (anon) key
+  url: 'https://tuzpclofiakkoyxuteae.supabase.co',
+  key: 'sb_publishable_ySLoZW8tMNbtflEjxf09qQ_UJjl1_qt',   // public by design (same as the Marco app)
 };
-export const FN = CLOUD.url ? `${CLOUD.url}/functions/v1/nudges` : '';
+export const FN = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-nudges` : '';

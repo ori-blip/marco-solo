@@ -1,5 +1,5 @@
 ﻿// sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
-const CACHE = 'solo-20261216093349';
+const CACHE = 'solo-20261216095639';
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js',
   'src/nudge.js', 'src/config.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
@@ -49,7 +49,7 @@ self.addEventListener('notificationclick', e => {
     await (await caches.open('solo-inbox')).put(`a/${ans.at}`, new Response(JSON.stringify(ans)));
     try {
       const cfg = await (await (await caches.open('solo-cfg')).match('cfg'))?.json();
-      if (cfg?.fn) await fetch(cfg.fn, { method: 'POST', headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+      if (cfg?.fn) await fetch(cfg.fn, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ secret: cfg.secret, answer: ans }) });
     } catch {}
     // A rough day: one more tap, only today.

@@ -3,7 +3,7 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-user-sele
 body{padding:0 16px}
 #app{height:100%}
 #app>div{display:flex;flex-direction:column;height:100%;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
-.g{flex:1}.g2{flex:.8;min-height:14px}
+.g{flex:1}.g2{flex:.86;min-height:14px}.g0{flex:.3;min-height:12px}
 [role=button]{cursor:pointer}
 .pri{flex:1;height:58px;border-radius:29px;background:#F6EEF3;color:#1B1426;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,.35);transition:transform .12s}
 .pri:active,.lt:active,.tile:active,.todo:active{transform:scale(.97)}
@@ -67,10 +67,27 @@ body{max-width:430px;margin:0 auto}
 .set+.note{margin:-4px 4px 0;text-align:right;font-size:13px}
 .sh .acts .pri{flex:1}
 .tl{display:flex;flex-direction:column;gap:10px}.tl .todo{margin:0}
-.tl.dragging .todo{transition:transform .18s}.tl .todo.lift{transition:none;position:relative;z-index:2;background:#2E2530;box-shadow:0 12px 28px rgba(0,0,0,.45)}
+.tl.dragging .todo,.tz.dragging .todo{transition:transform .18s}.tl .todo.lift,.tz .todo.lift{transition:none;position:relative;z-index:2;background:#2E2530;box-shadow:0 12px 28px rgba(0,0,0,.45)}
 .hint{text-align:center;font-size:13px;margin-top:-2px}
 .todo{touch-action:none;-webkit-touch-callout:none;position:relative}
 .todo.swiping{transition:none;box-shadow:inset -3px 0 0 rgba(255,107,94,0)}
 .todo.kill{background:rgba(255,107,94,.22);box-shadow:inset 0 0 0 1.5px rgba(255,107,94,.6)}
 .todo{transition:transform .2s,opacity .2s,background .15s}
 .todo.swiping::after{content:'Delete';position:absolute;left:100%;top:0;bottom:0;width:110px;display:flex;align-items:center;justify-content:center;color:#FF6B5E;font-size:15px;font-weight:700}
+
+/* ---- Layout (Ori, 2026-12-17): Marco + habits up top, free space, "next up" zone at the bottom ---- */
+.lay-d .g0{flex:.35;min-height:8px;max-height:40px}
+.lay-d .mw{width:clamp(150px,24vh,212px);height:clamp(150px,24vh,212px)}
+.lay-d h2{margin-top:clamp(14px,2.4vh,22px)}
+.lay-d .lbl{margin:clamp(22px,4vh,40px) 4px 12px}
+.lay-d .hab{row-gap:10px}
+.lay-d .tile{min-height:88px}
+.lay-d .next{flex:none;display:flex;flex-direction:column;gap:12px}
+.lay-d .next .todo{margin:0}
+@media (max-height:760px){.lay-d.six .mw{width:clamp(104px,16vh,212px);height:clamp(104px,16vh,212px)}.lay-d.six .g0{flex:0;min-height:4px}.lay-d.six .next{gap:10px}.lay-d.six .tile{min-height:74px;padding:10px}.lay-d.six .tile .ring{width:30px;height:30px}.lay-d.six .lbl{margin-top:14px}.lay-d.six h2{margin-top:10px}}
+/* To-do zone: fills the space between the habits and the buttons */
+.lay-d .tz{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:18px 0;overflow:hidden}
+.lay-d .tz.n3{justify-content:flex-start}
+.lay-d .tz .todo{margin:0;flex:none}
+/* Shorter bottom buttons so nothing feels squashed */
+.lay-d .acts .pri,.lay-d .acts .lt,.lay-d .acts .pick3{height:52px;border-radius:26px}

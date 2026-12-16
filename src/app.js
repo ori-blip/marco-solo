@@ -118,14 +118,19 @@ function home() {
     return `<div class="tile${nowId === h.id ? ' now' : ''}${ok ? ' ok' : ''}" data-act="habit" data-id="${h.id}" role="button">
       <div class="ring">${ok ? (c ? `<span class="em">${c}</span>` : chk()) : iconOf(h)}</div><b>${esc(h.name)}</b><span><em>${weekCount(h)}</em> this week</span></div>`;
   }).join('');
-  const open = S.todos.filter(t => !t.done), t = open[0];
-  const todo = t ? `<div class="todo" data-act="todo" data-id="${t.id}" role="button"><div class="bx"></div><b>${esc(t.name)}</b>${open.length > 1 ? `<span class="more" data-act="all" role="button">${open.length - 1} more</span>` : ''}</div>` : '';
-  return `<div class="V3"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
+  // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
+  // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
+  const open = S.todos.filter(t => !t.done && t !== now?.t), shown = open.slice(0, 3);   // the one Marco asks about isn't repeated
+  const todo = shown.map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${i === shown.length - 1 && open.length > shown.length ? `<span class="more" data-act="all" role="button">${open.length - shown.length} more</span>` : ''}</div>`).join('');
+  // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
+  // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
+  return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
     <div class="top"><h1 class="serif">Marco</h1><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
-    <i class="g"></i>${face()}
-    ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2">${sub}</div><i class="g"></i>
+    <i class="g0"></i>${face()}
+    ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2">${sub}</div>
     <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
-    <div class="hab">${tiles}</div>${todo}<i class="g2"></i><div class="acts">${acts}</div></div>`;
+    <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}</div>
+    <div class="next"><div class="acts">${acts}</div></div></div>`;
 }
 
 // ---------- sheets ----------
@@ -167,7 +172,7 @@ let drag = null, held = 0;
 document.addEventListener('pointerdown', e => {
   const row = e.target.closest('.todo');
   if (!row || e.target.closest('.up, .more')) return;
-  const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl');
+  const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl, .tz');
   let swipe = false, dx = 0;
   const timer = inList ? setTimeout(() => {
     const list = row.parentElement, rows = [...list.children], r = row.getBoundingClientRect();
@@ -210,11 +215,15 @@ document.addEventListener('pointermove', e => {
   }
 }, { passive: false });
 function drop() {
-  const { from, to } = drag; drag = null; held = Date.now();
-  const open = S.todos.filter(x => !x.done), moved = open.splice(from, 1)[0];
-  open.splice(to, 0, moved);
-  S.todos = [...open, ...S.todos.filter(x => x.done)];
-  save(); render(); todoList();
+  const { from, to } = drag, drag0 = drag; drag = null; held = Date.now();
+  // Reorder only the rows that were on screen; every other to-do keeps its place.
+  const ids = [...drag0.list.children].map(r => r.dataset.id), moved = ids.splice(from, 1)[0];
+  ids.splice(to, 0, moved);
+  const order = ids.map(id => S.todos.find(x => x.id === id)), set = new Set(ids);
+  let k = 0;
+  S.todos = S.todos.map(x => (set.has(x.id) ? order[k++] : x));
+  save(); render();
+  if (!document.getElementById('sheet').hidden) todoList();
 }
 document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
 
@@ -317,7 +326,19 @@ async function inbox() {
 
 // ---------- start ----------
 const app = document.getElementById('app');
-function render() { app.innerHTML = home(); fit(); }
+function render() { app.innerHTML = home(); fit(); fitTodos(); }
+// Not enough room for every to-do row: drop the last ones and count them in "N more" on the last row left.
+function fitTodos() {
+  const z = app.querySelector('.tz'); if (!z) return;
+  const rows = () => [...z.querySelectorAll('.todo')];
+  while (rows().length > 1 && z.scrollHeight > z.clientHeight + 1) {
+    rows().at(-1).remove();
+    const left = rows(), last = left.at(-1), extra = +z.dataset.open - left.length;
+    last.querySelector('.more')?.remove();
+    last.insertAdjacentHTML('beforeend', `<span class="more" data-act="all" role="button">${extra} more</span>`);
+    z.className = `tz n${left.length}`;
+  }
+}
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 function fit() {
   const h = app.querySelector('.V3 h2'); if (!h) return;
@@ -330,7 +351,7 @@ document.addEventListener('click', e => { if (Date.now() - held < 400) return; c
 document.addEventListener('submit', e => { e.preventDefault(); act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
 document.addEventListener('change', e => { const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); } });
 document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-addEventListener('resize', fit);
+addEventListener('resize', () => render());
 document.fonts?.ready.then(fit);
 document.addEventListener('visibilitychange', async () => { if (!document.hidden) { await inbox(); save(); render(); } });
 setInterval(() => { if (!document.hidden && document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
