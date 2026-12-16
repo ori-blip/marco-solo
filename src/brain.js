@@ -1,13 +1,8 @@
 // Marco's brain: turns everything on this phone into a compact text digest for the chat.
 // Reviewed 2026-12-17 by three reviewers (Claude Opus, Fable, adversarial QA); fixes from that review are in here.
 //
-// Patterns: the idea comes from OMNI's correlation engine, made honest for 1-3 taps and small numbers:
-//  - only finished days (today is left out), only days the app was opened,
-//  - at least 7 days on each side, a seeded permutation test that only compares like with like (weekday vs
-//    weekend, same two-week stretch), then Benjamini-Hochberg (q = 0.05) across every test, so running many tests
-//    doesn't manufacture "findings",
-//  - at most 3 lines, written as counts, tagged [strong] or [hint]. Known-truth suite (tools/brain-truth.mjs): with
-//    nothing real a false [strong] shows up for 1-4% of users, traps included; strong real effects are found 97-100%.
+// Patterns: see the rules above patterns(). Born from OMNI's correlation engine, which showed the same link many
+// times, flipped, with no direction. Known-truth suite: tools/brain-truth.mjs (must pass before any change here).
 //  - gut is only asked after a rough day, so it's reported as a count, never compared.
 const pad = n => String(n).padStart(2, '0');
 export const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -24,7 +19,6 @@ function lastDays(n, from = new Date()) {
   for (let i = 0; i < n; i++) { out.push(dk(d)); d.setDate(d.getDate() - 1); }
   return out;                                                     // newest first
 }
-const nextKey = k => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + 1); return dk(d); };
 
 // Short names for the AI: h1..h6 for habits, t1.. for to-dos. chatAct maps them back.
 export function aliases(S) {
@@ -36,13 +30,12 @@ export function aliases(S) {
 
 // Seeded random numbers, so the same data always gives the same answer.
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) ^ Math.imul(s ^ (s >>> 13), 3266489917)) >>> 0) / 4294967296; }
-// Two-sided permutation test. pairs: [groupBool, value, stratum, dayIndex].
-//  - Labels are only shuffled WITHIN a stratum (weekday/weekend x two-week stretch), and values are centred on
-//    their stratum's mean, so "you do X on weekends and weekends are nicer" or "both slowly got better" can't
-//    pass as X helping, and a real effect that weekends hide still shows (tools/brain-truth.mjs, traps C, D, F3).
-//  - Streaks: if the habit comes in streaks AND the value carries over from day to day, neighbouring days are
-//    not separate evidence. The result is weakened by Bartlett's factor (1 + r1*r2) / (1 - r1*r2), from the
-//    day-to-day correlation of each series (trap F2).
+// Permutation test. pairs: [groupBool, value, stratum, dayIndex, block]. Returns { p, gap } (gap = with - without).
+//  - values are first detrended (centred on their two-week block), so "both slowly got better" isn't a finding;
+//  - labels are only shuffled WITHIN a stratum (the control: what already happened, x weekday/weekend), and
+//    values are centred on their stratum's mean, so weekends or an earlier cause can't pass as this one;
+//  - streaks: if both series run in streaks, neighbouring days aren't separate evidence, so the result is
+//    weakened by Bartlett's factor (1 + r1*r2) / (1 - r1*r2) from each series' day-to-day correlation.
 const ncdf = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
   const q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - q : q; };
 const nquant = p => { let lo = -9, hi = 9; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (ncdf(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; };
@@ -54,63 +47,120 @@ function lag1(pairs, f) {                                         // day-to-day 
   let sxy = 0, sxx = 0, syy = 0; x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; syy += (y[i] - my) ** 2; });
   return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
 }
+const centre = (v, keyOf) => { const g = {}; v.forEach((x, i) => (g[keyOf(i)] ??= []).push(i));
+  for (const ix of Object.values(g)) { const m = ix.reduce((a, i) => a + v[i], 0) / ix.length; ix.forEach(i => { v[i] -= m; }); } return g; };
 function perm(pairs, seed, R = 2000) {
-  const groups = {}; pairs.forEach((p, i) => (groups[p[2]] ??= []).push(i));
   const v = pairs.map(p => p[1]);
-  for (const ix of Object.values(groups)) { const m = ix.reduce((a, i) => a + pairs[i][1], 0) / ix.length; ix.forEach(i => { v[i] = pairs[i][1] - m; }); }
+  centre(v, i => pairs[i][4]);                                    // detrend
+  const groups = centre(v, i => pairs[i][2]);                     // like with like
   const g = pairs.map(p => p[0]), n1 = g.filter(Boolean).length, tot = v.reduce((a, b) => a + b, 0);
-  const gap = lab => { let s = 0; lab.forEach((x, i) => { if (x) s += v[i]; }); return s / n1 - (tot - s) / (v.length - n1); };
+  const gapOf = lab => { let s = 0; lab.forEach((x, i) => { if (x) s += v[i]; }); return s / n1 - (tot - s) / (v.length - n1); };
   const idx = Object.values(groups).filter(ix => ix.length > 1);
-  const obs = Math.abs(gap(g)), r = rng(seed), lab = g.slice();
+  const gap = gapOf(g), obs = Math.abs(gap), r = rng(seed), lab = g.slice();
   let hit = 0;
   for (let k = 0; k < R; k++) {
     for (const ix of idx) for (let a = ix.length - 1; a > 0; a--) { const b = Math.floor(r() * (a + 1)); [lab[ix[a]], lab[ix[b]]] = [lab[ix[b]], lab[ix[a]]]; }
-    if (Math.abs(gap(lab)) >= obs - 1e-9) hit++;
+    if (Math.abs(gapOf(lab)) >= obs - 1e-9) hit++;
   }
-  const p = (hit + 1) / (R + 1), rr = lag1(pairs, q => q[0] ? 1 : 0) * lag1(pairs, q => q[1]);
-  if (rr <= 0) return p;
-  const z = nquant(1 - p / 2) / Math.sqrt((1 + rr) / (1 - rr));
-  return Math.min(1, 2 * (1 - ncdf(z)));
+  let p = (hit + 1) / (R + 1);
+  const rr = lag1(pairs, q => q[0] ? 1 : 0) * lag1(pairs, q => q[1]);
+  if (rr > 0) p = Math.min(1, 2 * (1 - ncdf(nquant(1 - p / 2) / Math.sqrt((1 + rr) / (1 - rr)))));
+  return { p, gap };
 }
 
+// Patterns, built to avoid OMNI's problem (the same link shown 4 times, flipped, in an endless loop):
+//  1. Forward in time only. A day runs: last night's sleep -> today's habits -> how today went -> tonight's sleep.
+//  2. No echoes: each link is checked against what already happened (yesterday's habit, last night's sleep).
+//  3. One line per thing you can change (sleep or a habit), listing everything it leads to. Both directions of
+//     one link ("sleep -> Gym" and "Gym -> sleep") become one "feeds each other" line, never two.
+//  4. Only differences big enough to notice in real life (MIN), and one "start here": the thing that leads to the
+//     most. Never "how the day went" as a cause: that's the result we care about, not a lever.
 const Q = 0.05;                                                    // false-finding rate (Benjamini-Hochberg)
+const MIN = { day: 0.3, sleep: 0.3, habit: 0.2 };                  // smallest difference worth saying (1-3 scale / share)
 export function patterns(S, keys, today) {
-  const done = (k, h) => !!S.days[k]?.done?.[h.id];
   const past = keys.filter(k => k !== today && S.days[k]);
-  const pos = Object.fromEntries(keys.map((k, i) => [k, i]));               // 0 = today, counting back
-  const st = k => { const w = new Date(k + 'T12:00').getDay(); return `${w === 0 || w === 6 ? 'we' : 'wd'}${Math.floor(pos[k] / 14)}`; };
+  const pos = Object.fromEntries(keys.map((k, i) => [k, i]));     // 0 = today, counting back
+  const shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return dk(d); };
+  const D = k => S.days[k], done = (k, h) => !!D(k)?.done?.[h.id];
+  const we = k => { const w = new Date(k + 'T12:00').getDay(); return w === 0 || w === 6 ? 'we' : 'wd'; };
+  const row = (k, x, y, ctl) => [x, y, `${we(k)}:${ctl}`, -pos[k], Math.floor(pos[k] / 14)];
+  const cnt = (ks, f) => `${ks.filter(f).length} of ${ks.length}`;
+  const habits = S.habits.filter(h => !h.check);
   const tests = [];
-  const add = (text, pairs, seed) => {
-    const y = pairs.filter(p => p[0]).length, n = pairs.length - y;
-    if (y < 7 || n < 7) return;
-    tests.push({ text, p: perm(pairs, seed) });
+  const add = (t, ks, xf, yf, ctl, seed) => {
+    const rows = ks.map(k => row(k, xf(k), yf(k), ctl(k)));
+    const y = rows.filter(r => r[0]).length;
+    if (y < 7 || rows.length - y < 7) return;
+    tests.push({ ...t, ks, xf, yf, ctl, seed, ...perm(rows, seed) });
   };
-  const LV = ['', 'rough', 'okay', 'great'];
-  const share = (ks, f) => `${ks.filter(f).length} of ${ks.length}`;
-  S.habits.filter(h => !h.check).forEach((h, i) => {
-    // habit -> how the day went (same day)
-    const dd = past.filter(k => S.days[k].day != null);
-    const dy = dd.filter(k => done(k, h)), dn = dd.filter(k => !done(k, h));
-    add(`${h.name}: rough days ${share(dy, k => S.days[k].day === 1)} with it vs ${share(dn, k => S.days[k].day === 1)} without; great days ${share(dy, k => S.days[k].day === 3)} vs ${share(dn, k => S.days[k].day === 3)}`,
-      dd.map(k => [done(k, h), S.days[k].day, st(k), -pos[k]]), 11 + i);
-    // habit -> the next night's sleep
-    const ns = past.filter(k => S.days[nextKey(k)]?.sleep != null);
-    const sy = ns.filter(k => done(k, h)), sn = ns.filter(k => !done(k, h)), sl = k => S.days[nextKey(k)].sleep;
-    add(`${h.name} -> that night's sleep: rough ${share(sy, k => sl(k) === 1)} with it vs ${share(sn, k => sl(k) === 1)} without; great ${share(sy, k => sl(k) === 3)} vs ${share(sn, k => sl(k) === 3)}`,
-      ns.map(k => [done(k, h), sl(k), st(k), -pos[k]]), 31 + i);
-    // last night's sleep -> doing the habit (great sleep vs not)
-    const ss = past.filter(k => S.days[k].sleep != null);
-    const gs = ss.filter(k => S.days[k].sleep === 3), os = ss.filter(k => S.days[k].sleep !== 3);
-    add(`after great sleep you did ${h.name} ${share(gs, k => done(k, h))} days vs ${share(os, k => done(k, h))} after ${LV[1]}/${LV[2]} sleep`,
-      ss.map(k => [S.days[k].sleep === 3, done(k, h) ? 1 : 0, st(k), -pos[k]]), 51 + i);
+  const withDay = past.filter(k => D(k).day != null), withSleep = past.filter(k => D(k).sleep != null);
+  const sleptTonight = past.filter(k => D(shift(k, 1))?.sleep != null);
+  // Sleep is compared as "great vs not", or "rough vs not" for someone who rarely sleeps great (Fable round 4).
+  const split = withSleep.filter(k => D(k).sleep === 3).length >= 7 ? 3 : 1, good = k => split === 3 ? D(k).sleep === 3 : D(k).sleep !== 1;
+  const SL = split === 3 ? 'great sleep' : 'okay-or-better sleep';
+  // last night's sleep -> how today went (control: yesterday's day)
+  add({ lever: 'sleep', to: 'day' }, withDay.filter(k => D(k).sleep != null), good, k => D(k).day, k => D(shift(k, -1))?.day ?? 'u', 7);
+  habits.forEach((h, i) => {
+    // last night's sleep -> doing the habit today (control: did it yesterday)
+    add({ lever: 'sleep', to: 'habit', h }, withSleep, good, k => done(k, h) ? 1 : 0, k => D(shift(k, -1)) ? +done(shift(k, -1), h) : 'u', 11 + i);
+    // habit -> how today went (control: last night's sleep, which could drive both)
+    add({ lever: h, to: 'day' }, withDay, k => done(k, h), k => D(k).day, k => D(k).sleep ?? 'u', 31 + i);
+    // habit -> tonight's sleep (control: last night's sleep)
+    add({ lever: h, to: 'sleep' }, sleptTonight, k => done(k, h), k => D(shift(k, 1)).sleep, k => D(k).sleep ?? 'u', 51 + i);
   });
-  // Benjamini-Hochberg at q = Q; [hint] = p < 0.01 but not strong.
-  const m = tests.length;
+  // Benjamini-Hochberg across every test, then the "big enough to notice" bar.
   tests.sort((a, b) => a.p - b.p);
-  let cut = -1; tests.forEach((t, i) => { if (t.p <= Q * (i + 1) / m) cut = i; });
-  const strong = tests.filter((t, i) => i <= cut).slice(0, 3).map(t => `[strong] ${t.text}`);
-  const hint = tests.find((t, i) => i > cut && t.p < 0.01);     // at most one weak signal, clearly labelled
-  return strong.length < 3 && hint ? [...strong, `[hint] ${hint.text}`] : strong;
+  let cut = -1; tests.forEach((t, i) => { if (t.p <= Q * (i + 1) / tests.length) cut = i; });
+  const real = tests.filter((t, i) => i <= cut && Math.abs(t.gap) >= MIN[t.to]);
+  // Words for one link, with the counts behind it.
+  const avg = (ks, f) => ks.reduce((a, k) => a + f(k), 0) / ks.length;
+  const say = t => {
+    const yes = t.ks.filter(k => t.xf(k)), no = t.ks.filter(k => !t.xf(k)), up = t.gap > 0;
+    if (Math.sign(avg(yes, t.yf) - avg(no, t.yf)) !== Math.sign(t.gap)) {     // plain counts point the other way: don't show them
+      const by = t.lever === 'sleep' ? 'what happened the day before' : "last night's sleep";
+      return `${up ? 'better' : 'worse'} ${t.to === 'day' ? 'days' : t.to === 'sleep' ? 'sleep that night' : `odds of ${t.h.name}`} once ${by} is taken into account (plain counts hide it)`;
+    }
+    if (t.to === 'habit') return `you did ${t.h.name} ${cnt(yes, k => t.yf(k))} days vs ${cnt(no, k => t.yf(k))} otherwise (${up ? 'more' : 'less'})`;
+    const what = t.to === 'day' ? 'days' : 'nights';
+    return `${up ? 'better' : 'worse'} ${t.to === 'day' ? (t.lever === 'sleep' ? 'days' : 'days (same day: they go together, which came first is unknown)') : "sleep that night"}: rough ${what} ${cnt(yes, k => t.yf(k) === 1)} vs ${cnt(no, k => t.yf(k) === 1)}, great ${cnt(yes, k => t.yf(k) === 3)} vs ${cnt(no, k => t.yf(k) === 3)}`;
+  };
+  // Group by lever. Sleep -> habit and habit -> sleep together = one "feeds each other" line under the habit.
+  const lines = new Map();
+  // "Start here" score: every effect on one 0-1 scale (1-3 ratings / 2), helping or hurting alike; a same-day
+  // habit -> day link counts half, since it can't show which came first.
+  const size = t => Math.abs(t.gap) / (t.to === 'habit' ? 1 : 2) * (t.to === 'day' && t.lever !== 'sleep' ? 0.5 : 1);
+  const put = (key, name, t) => { const L = lines.get(key) ?? { name, parts: [], score: 0, hurts: 0, helps: 0 }; L.parts.push(t); L.score += size(t); L[t.gap > 0 ? 'helps' : 'hurts']++; lines.set(key, L); };
+  for (const t of real) {
+    if (t.lever === 'sleep' && t.to === 'habit' && real.some(u => u.lever === t.h && u.to === 'sleep')) { put(t.h.id, t.h.name, { ...t, loop: true }); continue; }
+    if (t.lever === 'sleep') put('sleep', SL, t); else put(t.lever.id, t.lever.name, t);
+  }
+  // Chains read in order, as one line: "after great sleep you do Gym more -> on Gym days, better days".
+  const one = (name, t) => t.to === 'sleep' ? `${name} -> ${say(t)}` : `${name === SL ? `after ${SL}` : `on ${name} days`}: ${say(t)}`;
+  const sl = lines.get('sleep');
+  if (sl) sl.parts = sl.parts.map(t => {
+    const next = t.to === 'habit' && lines.get(t.h.id);
+    if (!next) return t;
+    lines.delete(t.h.id); sl.score += next.score;
+    return { ...t, ends: next.parts.map(u => u.to), chain: next.parts.map(u => u.loop ? `${t.h.name} and sleep feed each other: after ${SL} ${say(u)}` : one(t.h.name, u)).join('; ') };
+  });
+  // Drop the direct "sleep -> better days" only if the chain explains it: re-test it among days alike in that habit.
+  if (sl) sl.parts = sl.parts.filter(t => {
+    if (t.to !== 'day') return true;
+    const via = sl.parts.filter(c => c.ends?.includes('day')).map(c => c.h);
+    if (!via.length) return true;
+    const rows = t.ks.map(k => row(k, t.xf(k), t.yf(k), `${t.ctl(k)}:${via.map(h => +done(k, h)).join('')}`));
+    return perm(rows, t.seed + 900).p < 0.05;                      // still there on its own: keep it
+  });
+  const ranked = [...lines.values()].sort((a, b) => b.score - a.score || b.parts.length - a.parts.length);
+  const out = ranked.slice(0, 3).map((L, i) => {
+    const loop = L.parts.find(t => t.loop), rest = L.parts.filter(t => !t.loop);
+    const bits = rest.map(t => one(L.name, t) + (t.chain ? `, and then ${t.chain}` : ''));
+    if (loop) bits.push(`${L.name} and sleep feed each other: after ${SL} ${say(loop)}`);
+    return `${i === 0 ? `[strong, start here${L.hurts && !L.helps ? ': cut back' : ''}] ` : '[strong] '}${bits.join('; ')}`;
+  });
+  if (out.length) return out;
+  const hint = tests.find(t => t.p < 0.01 && Math.abs(t.gap) >= MIN[t.to]);   // one weak lead at most, clearly labelled
+  return hint ? [`[hint] ${one(hint.lever === 'sleep' ? SL : hint.lever.name, hint)}`] : [];
 }
 
 function streak(S, h) {
@@ -152,6 +202,6 @@ export function digest(S, now = new Date()) {
     `past days, newest first. s = sleep the night before (1 rough, 2 okay, 3 great), d = how the day went (same scale), g = after a rough day, was the gut part of it (1 yes, 0 no); then habits ticked; "-" = app opened, nothing ticked. Days not listed = app not opened. Unticked can also mean forgot to tick.`,
     ...(rows.length ? rows : ['(none yet)']),
     `gut: part of ${gutYes} of ${rough.length} rough days`,
-    `patterns (checked for chance; [strong] = probably real, [hint] = could be coincidence): ${p.length ? '\n' + p.join('\n') : 'not enough data yet'}`,
+    `patterns (forward in time, one line per thing they can change; [strong] = probably real, [hint] = could be coincidence): ${p.length ? '\n' + p.join('\n') : 'not enough data yet'}`,
   ].join('\n');
 }
