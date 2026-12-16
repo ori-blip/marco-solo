@@ -129,6 +129,8 @@ body{max-width:430px;margin:0 auto}
 .ch-in input::placeholder{color:rgba(246,238,243,.5)}
 .ch-in button{width:52px;height:52px;border-radius:50%;border:0;background:#C3B1FF;display:grid;place-items:center;flex:none}
 .chat.rec .ch-in button{animation:chd 1s infinite}
+.ch-try{display:block;width:max-content;max-width:100%;margin-top:10px;padding:9px 14px;border-radius:16px;border:1.5px solid #C3B1FF;color:#C3B1FF;font-size:14px;font-weight:700;cursor:pointer;transition:transform .12s}
+.ch-try:active{transform:scale(.96)}
 .ch-tag.no{background:rgba(242,190,58,.16);color:#F2BE3A}
 
 /* Backup (Settings) */

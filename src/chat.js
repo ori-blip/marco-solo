@@ -29,6 +29,14 @@ export function openChat(ctx) {
   requestAnimationFrame(() => el.classList.add('on'));
   history.pushState({ chat: 1 }, '');
   el.querySelector('.ch-bk').onclick = () => history.back();
+  // One-tap suggestion: Marco offers a habit, one tap adds it (Ori, 2026-12-17). Nothing is added without the tap.
+  el.querySelector('.ch-ms').onclick = e => {
+    const b = e.target.closest('[data-sug]'), m = b && C.S.chat[+b.dataset.sug];
+    if (!m?.sug || m.sugDone) return;
+    const chip = C.apply({ k: 'habit', v: m.sug, d: 'today', to: '' }, C.today());
+    m.sugDone = 1; m.chips = [...(m.chips || []), (chip || '').replace(/^\+ Habit:/, '✓ Added:')];
+    C.save(); draw(); C.refresh?.();
+  };
   const input = el.querySelector('input'), btn = el.querySelector('button');
   const setBtn = () => { btn.innerHTML = input.value.trim() || !SR ? SEND : MIC; btn.disabled = busy; };
   C.setBtn = setBtn;
@@ -62,6 +70,8 @@ function listen(input, setBtn) {
   r.start();
 }
 
+const same = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b).toLowerCase().replace(/[^a-z0-9]+/g, '');
+const recent = (S, n) => (S.offered || []).some(o => same(o.n, n) && Date.now() - o.at < 7 * 864e5);   // offered this week already
 const scrollEnd = () => { const ms = C?.el?.querySelector('.ch-ms'); if (ms) ms.scrollTop = ms.scrollHeight; };
 function draw() {
   const { S, el } = C;
@@ -69,8 +79,8 @@ function draw() {
   el.querySelector('.ch-o').innerHTML = C.face();
   el.querySelector('.ch-st').textContent = busy ? 'typing…' : 'Here for you';
   const hello = !S.chat.length ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span><span class="ch-hint">I read your Marco data to answer. Marco’s cloud saves nothing.</span></div>` : '';
-  el.querySelector('.ch-ms').innerHTML = hello + S.chat.map(m =>
-    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}</div>`).join('')
+  el.querySelector('.ch-ms').innerHTML = hello + S.chat.map((m, i) =>
+    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}${m.sug && !m.sugDone ? `<a class="ch-try" data-sug="${i}" role="button">＋ Try “${esc(m.sug)}”</a>` : ''}</div>`).join('')
     + (busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : '');
   C.setBtn?.(); scrollEnd();
 }
@@ -94,7 +104,10 @@ async function send(t) {
     S.chat.push({ r: 'm', t: FAIL[out?.error] || FAIL.down, err: 1, at: Date.now() });
   } else {
     const chips = (out.actions || []).map(a => C.apply(a, dayKey, A)).filter(Boolean);
-    S.chat.push({ r: 'm', t: out.reply, chips, at: Date.now() });
+    const sug = typeof out.suggest?.name === 'string' ? out.suggest.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 38) : '';
+    const fresh = sug && S.habits.length < 6 && !S.habits.some(h => same(h.name, sug)) && !recent(S, sug);
+    if (fresh) S.offered = [...(S.offered || []), { n: sug, at: Date.now() }].slice(-20);
+    S.chat.push({ r: 'm', t: out.reply, chips, at: Date.now(), ...(fresh ? { sug } : {}) });
   }
   S.chat = S.chat.slice(-60);
   C.save(); draw();
