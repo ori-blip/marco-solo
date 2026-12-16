@@ -1,0 +1,63 @@
+﻿// sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
+const CACHE = 'solo-20261216093349';
+const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js',
+  'src/nudge.js', 'src/config.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  const keep = [CACHE, 'solo-inbox', 'solo-cfg'];
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !keep.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;     // the cloud and fonts go to the network
+  e.respondWith(caches.open(CACHE).then(async c => {
+    const hit = await c.match(e.request, { ignoreSearch: true });
+    const fresh = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
+    return hit || fresh;
+  }));
+});
+
+// A nudge from the cloud: { title, body, tag, day, kind, actions:[{action,title}], replies:{action: line} }
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data.json(); } catch { m = { title: 'Marco', body: e.data?.text() }; }
+  e.waitUntil(show(m));
+});
+const show = m => self.registration.showNotification(m.title || 'Marco', {
+  body: m.body || '', tag: m.tag || 'marco', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+  actions: m.actions || [], data: m,
+});
+
+// A button on the nudge: keep the answer for the app, tell the cloud (so it stays quiet), and reply in Marco's voice.
+// action = "<kind>:<value>", e.g. "sleep:3", "day:1", "gut:1", "done:move", "later:move"
+self.addEventListener('notificationclick', e => {
+  const n = e.notification, m = n.data || {};
+  n.close();
+  if (!e.action) {
+    e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      const open = list.find(c => c.url.startsWith(self.registration.scope));
+      return open ? open.focus() : self.clients.openWindow(self.registration.scope + (m.open || ''));
+    }));
+    return;
+  }
+  const [k, raw] = e.action.split(':'), v = /^\d+$/.test(raw) ? +raw : raw;
+  e.waitUntil((async () => {
+    const ans = { day: m.day, k, v, at: Date.now() };
+    await (await caches.open('solo-inbox')).put(`a/${ans.at}`, new Response(JSON.stringify(ans)));
+    try {
+      const cfg = await (await (await caches.open('solo-cfg')).match('cfg'))?.json();
+      if (cfg?.fn) await fetch(cfg.fn, { method: 'POST', headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret: cfg.secret, answer: ans }) });
+    } catch {}
+    // A rough day: one more tap, only today.
+    if (k === 'day' && v < 3) {
+      return show({ title: 'Gut part of it?', body: 'Just curious. 1 tap.', tag: 'marco', day: m.day,
+        actions: [{ action: 'gut:1', title: 'Yes' }, { action: 'gut:0', title: 'No' }], replies: { 'gut:1': 'Noted. Thanks for telling me.', 'gut:0': 'Noted. Thanks for telling me.' } });
+    }
+    const reply = m.replies?.[e.action];
+    if (reply) return show({ title: reply, body: m.after || '', tag: 'marco', day: m.day });
+  })());
+});

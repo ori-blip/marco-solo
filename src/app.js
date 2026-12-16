@@ -1,0 +1,349 @@
+// Solo Marco: Marco lives in the app, no device. One screen (design/solo/today-v3-LOCKED.png), rhythm in RHYTHM.md.
+// Everything is saved on this phone first (works offline). The cloud only sends nudges (src/nudge.js).
+import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
+import { line, say } from './voice.js';
+import * as N from './nudge.js';
+
+const KEY = 'solo-marco-1';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => (crypto.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now());
+
+// ---------- state ----------
+const fresh = () => ({
+  spicy: true,
+  habits: [
+    { id: 'move', name: 'Move', sub: 'Cardio or lifting', icon: 'gym' },
+    { id: 'feel', name: 'Feel', sub: 'How was today?', icon: 'heart', check: true },   // = the evening check-in
+    { id: 'off', name: 'Screens off', sub: 'Phone away by 10 PM', icon: 'moon' },
+  ],
+  todos: [], days: {}, seen: null, secret: uid(),
+  nudge: { on: false, wake: 510, mid: 780, eve: 1230 },      // minutes: 8:30, 1:00 PM, 8:30 PM
+});
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} N.sync(S.secret, snapshot()); };
+
+const pad = n => String(n).padStart(2, '0');
+const dk = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const day = (k = dk()) => (S.days[k] ??= { done: {}, skip: [] });
+const mins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const isDone = (h, D = day()) => h.check ? D.day != null : !!D.done[h.id];
+const doneN = () => S.habits.filter(h => isDone(h)).length;
+const mood = () => doneN() === S.habits.length ? 5 : 0;
+const soft = () => day().day === 1;                     // rough day: no roasting today
+const spicy = () => S.spicy && !soft();
+
+// This week (Mon-Sun): how many days each habit was done.
+function weekCount(h) {
+  const d = new Date(), back = (d.getDay() + 6) % 7;
+  let n = 0;
+  for (let i = 0; i <= back; i++) { const x = new Date(d); x.setDate(d.getDate() - i); const D = S.days[dk(x)]; if (D && isDone(h, D)) n++; }
+  return n;
+}
+
+// What Marco asks about next (his big line + the bottom buttons).
+function queue() {
+  const D = day(), m = mins(), out = [], later = [];
+  const push = (x, id) => (D.skip.includes(id) ? later : out).push(x);
+  if (D.day != null && D.day < 3 && D.gut == null) out.push({ type: 'gut' });
+  if (m >= 18 * 60 && D.day == null && !D.skip.includes('day')) out.push({ type: 'day' });
+  if (m >= 4 * 60 && m < 12 * 60 && D.sleep == null && !D.skip.includes('sleep')) out.push({ type: 'sleep' });
+  for (const h of S.habits) if (!h.check && !isDone(h)) push({ type: 'habit', h }, h.id);
+  for (const t of S.todos) if (!t.done) push({ type: 'todo', t }, t.id);
+  return [...out, ...later];
+}
+
+// What the cloud needs to send the right nudge (and nothing when it's done).
+function snapshot() {
+  const D = day();
+  return {
+    day: dk(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, spicy: spicy(), times: S.nudge,
+    habits: S.habits.filter(h => !h.check).map(h => ({ id: h.id, name: h.name, done: !!D.done[h.id] })),
+    sleep: D.sleep != null, feel: D.day != null,
+  };
+}
+
+// ---------- pieces ----------
+const svg = (d, c = 'rgba(246,238,243,.9)', s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const HEART = '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>';
+const iconOf = h => {
+  const k = h.icon || ICON_WORDS.find(([re]) => re.test(h.name))?.[1];
+  if (k === 'heart') return svg(HEART);
+  if (k && ICONS[k]) return svg(ICONS[k]);
+  return `<span class="ini">${esc([...h.name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
+};
+const chk = (s = 14, c = '#10251C') => `<svg width="${s}" height="${s}" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
+const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
+const ASK = {
+  sleep: { t: 'How’d you sleep?', s: 'Morning check-in', o: [['😴', 'Rough'], ['😐', 'Okay'], ['😎', 'Great']] },
+  day: { t: 'How was today?', s: 'Evening check-in', o: [['😖', 'Rough'], ['😐', 'Meh'], ['😎', 'Good']] },
+  gut: { t: 'Gut part of it?', s: 'Just curious', o: [['👍', 'Yes'], ['👎', 'No']] },
+};
+
+let fx = null;                                           // one-shot hop + burst on the next render
+function face() {
+  const f = fx; fx = null;
+  return `<div class="mw${f ? ' hop' : ''}"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close })}</div></div>`;
+}
+function burst() {
+  let s = '<div class="burst" aria-hidden="true">';
+  for (let k = 0; k < 18; k++) {
+    const a = (k / 18) * 2 * Math.PI + (k % 2) * .17, r = 104 + (k % 3) * 22, z = 7 + (k % 3) * 2.5;
+    s += `<i style="--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r).toFixed(0)}px;--z:${z}px;background:${['#3FB58C', '#7FDDB8', '#C4F5E1'][k % 3]};animation-delay:${100 + (k % 3) * 50}ms"></i>`;
+  }
+  return s + '</div>';
+}
+
+// ---------- the one screen ----------
+function home() {
+  const q = queue(), now = q[0], n = doneN(), tot = S.habits.length, D = day();
+  let title, sub, acts;
+  if (!now) {
+    title = 'All done';
+    sub = `<b>${n} of ${tot}</b> · Marco sleeps happy`;
+    acts = `<div class="pri off">${chk(17, 'rgba(27,20,38,.5)')} All done today</div>`;
+  } else if (ASK[now.type]) {
+    const a = ASK[now.type];
+    title = a.t; sub = `<b>${a.s}</b> · 1 tap`;
+    acts = a.o.map(([e, w], i) => `<div class="pick3" data-act="ans" data-k="${now.type}" data-v="${now.type === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('');
+  } else {
+    title = now.type === 'habit' ? say(now.h, spicy(), dk()) : esc(now.t.name);
+    sub = `<b>${now.type === 'habit' ? esc(now.h.sub || 'Habit') : 'To-do'}</b> · ${n} of ${tot} today`;
+    acts = `<div class="pri" data-act="done" role="button">${chk(17, '#1B1426')} Done</div><div class="lt" data-act="later" role="button">Later</div>`;
+  }
+  const nowId = now?.type === 'habit' ? now.h.id : null;
+  const tiles = S.habits.map(h => {
+    const ok = isDone(h, D), c = h.check ? (D.day ? ['', '😖', '😐', '😎'][D.day] : '') : '';
+    return `<div class="tile${nowId === h.id ? ' now' : ''}${ok ? ' ok' : ''}" data-act="habit" data-id="${h.id}" role="button">
+      <div class="ring">${ok ? (c ? `<span class="em">${c}</span>` : chk()) : iconOf(h)}</div><b>${esc(h.name)}</b><span><em>${weekCount(h)}</em> this week</span></div>`;
+  }).join('');
+  const open = S.todos.filter(t => !t.done), t = open[0];
+  const todo = t ? `<div class="todo" data-act="todo" data-id="${t.id}" role="button"><div class="bx"></div><b>${esc(t.name)}</b>${open.length > 1 ? `<span class="more" data-act="all" role="button">${open.length - 1} more</span>` : ''}</div>` : '';
+  return `<div class="V3"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
+    <div class="top"><h1 class="serif">Marco</h1><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
+    <i class="g"></i>${face()}
+    ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2">${sub}</div><i class="g"></i>
+    <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
+    <div class="hab">${tiles}</div>${todo}<i class="g2"></i><div class="acts">${acts}</div></div>`;
+}
+
+// ---------- sheets ----------
+function sheet(html) { const o = document.getElementById('sheet'); o.querySelector('.sh').innerHTML = html; o.hidden = false; }
+const closeSheet = () => { document.getElementById('sheet').hidden = true; };
+const askSheet = k => sheet(`<h3>${ASK[k].t}</h3><div class="acts">${ASK[k].o.map(([e, w], i) =>
+  `<div class="pick3" data-act="ans" data-k="${k}" data-v="${k === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('')}</div><div class="lnk" data-act="close" role="button">Close</div>`);
+const nameSheet = (what) => {
+  sheet(`<h3>${what === 'todo' ? 'Add a to-do' : 'New habit'}</h3><form data-form="${what}"><input id="nm" maxlength="38" autocomplete="off" placeholder="${what === 'todo' ? 'Call the bank' : 'Read 10 pages'}">${what === 'todo' ? `<div class="acts"><div class="pri" data-act="save" data-k="todo" data-first="1" role="button">Do first</div><div class="lt wide" data-act="save" data-k="todo" role="button">Later</div></div>` : `<div class="pri" data-act="save" data-k="habit" role="button">Add</div>`}</form><div class="lnk" data-act="close" role="button">Cancel</div>`);
+  setTimeout(() => document.getElementById('nm')?.focus(), 60);
+};
+const fmt = m => { const h = Math.floor(m / 60), h12 = h % 12 || 12; return `${h12}${m % 60 ? ':' + pad(m % 60) : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+const timeSel = (k, from, to) => {
+  let o = '';
+  for (let m = from; m <= to; m += 30) o += `<option value="${m}"${S.nudge[k] === m ? ' selected' : ''}>${fmt(m)}</option>`;
+  return `<select data-time="${k}">${o}</select>`;
+};
+function settings() {
+  const cloud = N.cloudReady() && N.pushOk();
+  sheet(`<h3>Settings</h3>
+    <div class="set"><b>Marco’s voice</b><div class="seg"><span class="${S.spicy ? 'on' : ''}" data-act="voice" data-v="1" role="button">Spicy</span><span class="${S.spicy ? '' : 'on'}" data-act="voice" data-v="0" role="button">Nice</span></div></div>
+    <div class="set"><b>Nudges</b>${cloud
+      ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
+      : '<span class="soft">Coming soon</span>'}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
+    ${cloud && S.nudge.on ? `<div class="times"><label>Morning${timeSel('wake', 360, 660)}</label><label>Midday${timeSel('mid', 660, 900)}</label><label>Evening${timeSel('eve', 1080, 1290)}</label></div>` : ''}
+    <div class="set col"><b>Habits</b>${S.habits.map(h => `<div class="hrow"><span>${esc(h.name)}</span>${S.habits.length > 1 && !h.check ? `<a data-act="rm" data-id="${h.id}" role="button">Remove</a>` : ''}</div>`).join('')}</div>
+    <div class="lnk" data-act="close" role="button">Close</div>`);
+}
+const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
+const todoList = () => sheet(`<h3>To-dos</h3><div class="tl">${S.todos.filter(x => !x.done).map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${i ? `<a class="up" data-act="up" data-id="${x.id}" role="button" aria-label="Do first">${UP}</a>` : '<span class="soft first">first</span>'}</div>`).join('')}</div><div class="hint soft">Hold to move · swipe left to delete</div><div class="lnk" data-act="close" role="button">Close</div>`);
+const logSheet = () => sheet(`<h3>Log</h3><div class="logs">
+  <div data-act="addtodo" role="button"><span>✓</span>To-do</div><div data-act="addhabit" role="button"><span>＋</span>New habit</div>
+  <div data-act="ask" data-k="sleep" role="button"><span>😴</span>Sleep</div><div data-act="ask" data-k="day" role="button"><span>🙂</span>How was today?</div></div>
+  <div class="lnk" data-act="close" role="button">Close</div>`);
+
+// ---------- press and hold a to-do, then drag it to a new place ----------
+let drag = null, held = 0;
+// Swipe a to-do left (from the right) to delete it. Works on the home row and in the list.
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest('.todo');
+  if (!row || e.target.closest('.up, .more')) return;
+  const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl');
+  let swipe = false, dx = 0;
+  const timer = inList ? setTimeout(() => {
+    const list = row.parentElement, rows = [...list.children], r = row.getBoundingClientRect();
+    drag = { row, list, y0, h: r.height + 10, from: rows.indexOf(row), to: rows.indexOf(row), n: rows.length };
+    row.classList.add('lift'); list.classList.add('dragging'); buzz();
+  }, 350) : 0;
+  const move = ev => {
+    if (drag) return;
+    dx = ev.clientX - x0; const dy = ev.clientY - y0;
+    if (!swipe && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { swipe = true; clearTimeout(timer); row.classList.add('swiping'); }
+    else if (!swipe && Math.abs(dy) > 8) { clearTimeout(timer); off(); }
+    if (swipe) { row.style.transform = `translateX(${Math.min(0, dx)}px)`; row.classList.toggle('kill', dx < -100); }
+  };
+  const up = () => {
+    clearTimeout(timer); off();
+    if (drag) return drop();
+    if (!swipe) return;
+    held = Date.now(); row.classList.remove('swiping');
+    if (dx < -100) {
+      const id = row.dataset.id; row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; navigator.vibrate?.(15);
+      setTimeout(() => { S.todos = S.todos.filter(x => x.id !== id); toast(spicy() ? 'Deleted. Never happened.' : 'Deleted'); save(); render(); if (inList && !document.getElementById('sheet').hidden) { S.todos.some(x => !x.done) ? todoList() : closeSheet(); } }, 180);
+    } else { row.style.transform = ''; row.classList.remove('kill'); }
+  };
+  const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  e.preventDefault();
+  const dy = e.clientY - drag.y0, to = Math.max(0, Math.min(drag.n - 1, drag.from + Math.round(dy / drag.h)));
+  drag.row.style.transform = `translateY(${dy}px) scale(1.03)`;
+  if (to !== drag.to) {
+    drag.to = to;
+    [...drag.list.children].forEach((el, i) => {
+      if (el === drag.row) return;
+      const shift = drag.from < to ? (i > drag.from && i <= to ? -1 : 0) : (i >= to && i < drag.from ? 1 : 0);
+      el.style.transform = shift ? `translateY(${shift * drag.h}px)` : '';
+    });
+    navigator.vibrate?.(8);
+  }
+}, { passive: false });
+function drop() {
+  const { from, to } = drag; drag = null; held = Date.now();
+  const open = S.todos.filter(x => !x.done), moved = open.splice(from, 1)[0];
+  open.splice(to, 0, moved);
+  S.todos = [...open, ...S.todos.filter(x => x.done)];
+  save(); render(); todoList();
+}
+document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+
+// ---------- actions ----------
+let toastT, note = '';
+let said = null;                                        // Marco's reaction: shown in his big line for a moment
+function toast(t) {
+  said = t;
+  clearTimeout(toastT); toastT = setTimeout(() => { said = null; if (document.getElementById('sheet').hidden) render(); }, 2600);
+}
+const buzz = () => navigator.vibrate?.(18);
+
+function doneHabit(h) {
+  const before = doneN(), D = day();
+  D.done[h.id] = 1; D.skip = D.skip.filter(i => i !== h.id);
+  const all = doneN() === S.habits.length;
+  fx = { seg: before, close: all }; buzz();
+  toast(line(all ? 'all' : 'done', spicy()));
+}
+function answer(k, v) {
+  const D = day(), before = doneN();
+  D[k] = v; D.skip = D.skip.filter(i => i !== k);
+  if (k === 'day') { fx = { seg: before, close: doneN() === S.habits.length }; buzz(); }
+  toast(k === 'gut' ? line('gut', spicy()) : line(k, spicy(), v - 1));
+}
+
+function act(a, el) {
+  const id = el.dataset.id, D = day();
+  const h = S.habits.find(x => x.id === id), t = S.todos.find(x => x.id === id);
+  switch (a) {
+    case 'done': {
+      const n = queue()[0]; if (!n) return;
+      if (n.type === 'habit') doneHabit(n.h); else { n.t.done = true; toast(line('todo', spicy())); }
+      break;
+    }
+    case 'later': {
+      const n = queue()[0]; if (!n) return;
+      const key = n.type === 'habit' ? n.h.id : n.t.id;
+      D.skip = [...D.skip.filter(i => i !== key), key];
+      toast(line('later', spicy()));
+      break;
+    }
+    case 'ans': answer(el.dataset.k, +el.dataset.v); closeSheet(); break;
+    case 'habit':
+      if (!h) return;
+      if (h.check) { askSheet('day'); return; }
+      if (D.done[h.id]) { delete D.done[h.id];  } else doneHabit(h);
+      break;
+    case 'todo': if (!t) return; t.done = true; toast(line('todo', spicy())); closeSheet(); break;
+    case 'all': todoList(); return;
+    case 'up': {
+      if (!t) return;
+      S.todos = [t, ...S.todos.filter(x => x !== t)]; D.skip = D.skip.filter(i => i !== t.id);
+      save(); render(); todoList(); return;
+    }
+    case 'log': logSheet(); return;
+    case 'ask': askSheet(el.dataset.k); return;
+    case 'addtodo': nameSheet('todo'); return;
+    case 'addhabit': nameSheet('habit'); return;
+    case 'save': {
+      const v = document.getElementById('nm')?.value.trim(); if (!v) return;
+      if (el.dataset.k === 'todo') { const x = { id: uid(), name: v, done: false }; el.dataset.first ? S.todos.unshift(x) : S.todos.push(x); }
+      else S.habits.push({ id: uid(), name: v, sub: 'Habit' });
+      closeSheet();
+      break;
+    }
+    case 'menu': settings(); return;
+    case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
+    case 'nudge': nudge(el.dataset.v === '1'); return;
+    case 'rm':
+      S.habits = S.habits.filter(x => x.id !== id); save(); settings(); render(); return;
+    case 'close': closeSheet(); return;
+  }
+  save(); render();
+}
+
+async function nudge(on) {
+  try {
+    if (on) { await N.turnOn(S.secret, snapshot()); S.nudge.on = true; note = 'On. Max 3 a day.'; }
+    else { await N.turnOff(S.secret); S.nudge.on = false; note = ''; }
+  } catch (e) {
+    note = String(e.message) === 'blocked' ? 'Blocked in your phone settings' : 'Couldn’t reach the cloud. Try again.';
+  }
+  save(); settings();
+}
+
+// Answers given on the lock screen (sw.js keeps them until the app opens).
+async function inbox() {
+  try {
+    const c = await caches.open('solo-inbox');
+    for (const r of await c.keys()) {
+      const m = await (await c.match(r)).json(); await c.delete(r);
+      const D = day(m.day);
+      if (m.k === 'done') D.done[m.v] = 1;
+      else if (m.k === 'later') D.skip = [...D.skip.filter(i => i !== m.v), m.v];
+      else if (['sleep', 'day', 'gut'].includes(m.k)) D[m.k] = m.v;
+    }
+  } catch {}
+}
+
+// ---------- start ----------
+const app = document.getElementById('app');
+function render() { app.innerHTML = home(); fit(); }
+// Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
+function fit() {
+  const h = app.querySelector('.V3 h2'); if (!h) return;
+  h.style.fontSize = '';
+  let f = parseFloat(getComputedStyle(h).fontSize);
+  while (h.scrollWidth > h.clientWidth && f > 18) h.style.fontSize = (f -= 1) + 'px';
+}
+
+document.addEventListener('click', e => { if (Date.now() - held < 400) return; const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); act(el.dataset.act, el); } });
+document.addEventListener('submit', e => { e.preventDefault(); act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
+document.addEventListener('change', e => { const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); } });
+document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+addEventListener('resize', fit);
+document.fonts?.ready.then(fit);
+document.addEventListener('visibilitychange', async () => { if (!document.hidden) { await inbox(); save(); render(); } });
+setInterval(() => { if (!document.hidden && document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
+
+(async () => {
+  await inbox();
+  const gap = S.seen ? (Date.parse(dk()) - Date.parse(S.seen)) / 864e5 : 0;
+  S.seen = dk();
+  save(); render();
+  if (gap >= 2) toast(line('back', spicy()));
+  const want = new URLSearchParams(location.search).get('do');
+  if (want === 'todo') nameSheet('todo'); else if (want === 'day' || want === 'sleep') askSheet(want);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (S.nudge.on) N.shareConfig(S.secret);
+})();
+document.addEventListener('contextmenu', e => { if (e.target.closest('.todo')) e.preventDefault(); });
