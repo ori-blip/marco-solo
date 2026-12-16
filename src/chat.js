@@ -1,0 +1,86 @@
+// Chat with Marco (tap Marco). Full screen: back, Marco's live face, messages, "Tell Marco anything…" + mic.
+// Each message sends the phone's digest (brain.js) + the last 12 messages to solo-chat; Marco's actions
+// (tick a habit, add a to-do, log sleep...) are applied here on the phone, and shown as chips.
+import { FN_CHAT } from './config.js';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const BACK = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
+const SEND = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
+const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const FAIL = { nokey: 'My brain isn’t switched on yet. Soon!', limit: 'I’m talked out for today. Tomorrow?', down: 'Brain freeze. Try again?', net: 'No signal. Try again?' };
+
+let C = null;                                                   // { S, face, apply, save, digest, el, busy }
+
+export function openChat(ctx) {
+  if (C?.el?.isConnected) return;
+  C = { ...ctx, busy: false };
+  ctx.S.chat ??= [];
+  const el = document.createElement('div');
+  el.className = 'chat'; el.innerHTML = `
+    <div class="ch-top"><a class="ch-bk" role="button" aria-label="Back">${BACK}</a><div class="ch-o"></div><div><b>Marco</b><span class="ch-st"></span></div></div>
+    <div class="ch-ms"></div>
+    <form class="ch-in"><input maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Tell Marco anything…"><button type="submit" aria-label="Send"></button></form>`;
+  document.body.appendChild(el); C.el = el;
+  requestAnimationFrame(() => el.classList.add('on'));
+  history.pushState({ chat: 1 }, '');
+  el.querySelector('.ch-bk').onclick = () => history.back();
+  const input = el.querySelector('input'), btn = el.querySelector('button');
+  const setBtn = () => { btn.innerHTML = input.value.trim() || !SR ? SEND : MIC; };
+  input.oninput = setBtn; setBtn();
+  el.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const t = input.value.trim();
+    if (!t) { if (SR) listen(input, setBtn); return; }
+    input.value = ''; setBtn(); send(t);
+  };
+  draw();
+}
+
+addEventListener('popstate', () => { if (C?.el?.isConnected) close(); });
+function close() {
+  const el = C.el; el.classList.remove('on');
+  setTimeout(() => el.remove(), 220);
+  C.onClose?.();
+}
+
+function listen(input, setBtn) {
+  const r = new SR(); r.lang = navigator.language || 'en-US'; r.interimResults = true;
+  C.el.classList.add('rec'); input.placeholder = 'Listening…';
+  r.onresult = e => { input.value = [...e.results].map(x => x[0].transcript).join(''); setBtn(); };
+  r.onend = () => { C.el.classList.remove('rec'); input.placeholder = 'Tell Marco anything…'; if (input.value.trim()) C.el.querySelector('form').requestSubmit(); };
+  r.onerror = () => r.stop();
+  r.start();
+}
+
+function draw() {
+  const { S, el } = C;
+  el.querySelector('.ch-o').innerHTML = C.face();
+  el.querySelector('.ch-st').textContent = C.busy ? 'typing…' : 'Here for you';
+  const hello = !S.chat.length ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span></div>` : '';
+  el.querySelector('.ch-ms').innerHTML = hello + S.chat.map(m =>
+    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag">${esc(c)}</span>`).join('')}</div>`).join('')
+    + (C.busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : '');
+  const ms = el.querySelector('.ch-ms'); ms.scrollTop = ms.scrollHeight;
+}
+
+async function send(t) {
+  const { S } = C;
+  S.chat.push({ r: 'u', t });
+  C.busy = true; draw();
+  let out;
+  try {
+    const r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
+      body: JSON.stringify({ secret: S.secret, data: C.digest(), msgs: S.chat.filter(m => !m.err).slice(-12).map(m => ({ r: m.r, t: m.t })) }) });
+    out = await r.json();
+  } catch { out = { error: 'net' }; }
+  C.busy = false;
+  if (out?.error || typeof out?.reply !== 'string') {
+    S.chat.push({ r: 'm', t: FAIL[out?.error] || FAIL.down, err: 1 });
+  } else {
+    const chips = (out.actions || []).map(a => C.apply(a)).filter(Boolean);
+    S.chat.push({ r: 'm', t: out.reply, chips });
+  }
+  S.chat = S.chat.slice(-60);
+  C.save(); draw();
+}

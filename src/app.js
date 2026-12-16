@@ -3,6 +3,9 @@
 import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
 import { line, say } from './voice.js';
 import * as N from './nudge.js';
+import { openChat } from './chat.js';
+import { digest } from './brain.js';
+import { CLOUD } from './config.js';
 
 const KEY = 'solo-marco-1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,7 +32,17 @@ const day = (k = dk()) => (S.days[k] ??= { done: {}, skip: [] });
 const mins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const isDone = (h, D = day()) => h.check ? D.day != null : !!D.done[h.id];
 const doneN = () => S.habits.filter(h => isDone(h)).length;
-const mood = () => doneN() === S.habits.length ? 5 : 0;
+// Marco's 6 moods (same faces and colours as the Marco gadget). Solo habits have no deadlines,
+// so the clock stands in for "late": waiting after noon, restless at 6 PM, grumpy at 9 PM if habits are still open.
+// Heartbroken only when you come back after 2+ days away, until your first tap. Done = proud.
+let missed = false;                                      // set at start when you were away 2+ days
+function mood() {
+  if (doneN() === S.habits.length) return 5;
+  if (missed) return 4;
+  const open = S.habits.some(h => !h.check && !isDone(h)), m = mins();
+  if (!open) return 0;
+  return m >= 21 * 60 ? 3 : m >= 18 * 60 ? 2 : m >= 12 * 60 ? 1 : 0;
+}
 const soft = () => day().day === 1;                     // rough day: no roasting today
 const spicy = () => S.spicy && !soft();
 
@@ -74,6 +87,7 @@ const iconOf = h => {
 };
 const chk = (s = 14, c = '#10251C') => `<svg width="${s}" height="${s}" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
+const FRIENDS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2a4.5 4.5 0 0 1 5 4.8"/></svg>`;
 const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
 const ASK = {
   sleep: { t: 'How’d you sleep?', s: 'Morning check-in', o: [['😴', 'Rough'], ['😐', 'Okay'], ['😎', 'Great']] },
@@ -84,7 +98,7 @@ const ASK = {
 let fx = null;                                           // one-shot hop + burst on the next render
 function face() {
   const f = fx; fx = null;
-  return `<div class="mw${f ? ' hop' : ''}"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close })}</div></div>`;
+  return `<div class="mw${f ? ' hop' : ''}" data-act="chat" role="button" aria-label="Talk to Marco"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close })}</div></div>`;
 }
 function burst() {
   let s = '<div class="burst" aria-hidden="true">';
@@ -125,7 +139,7 @@ function home() {
   // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
   // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
-    <div class="top"><h1 class="serif">Marco</h1><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
+    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd" data-act="friends" role="button" aria-label="Friends">${FRIENDS}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face()}
     ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2">${sub}</div>
     <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
@@ -151,12 +165,12 @@ const timeSel = (k, from, to) => {
 function settings() {
   const cloud = N.cloudReady() && N.pushOk();
   sheet(`<h3>Settings</h3>
-    <div class="set"><b>Marco’s voice</b><div class="seg"><span class="${S.spicy ? 'on' : ''}" data-act="voice" data-v="1" role="button">Spicy</span><span class="${S.spicy ? '' : 'on'}" data-act="voice" data-v="0" role="button">Nice</span></div></div>
-    <div class="set"><b>Nudges</b>${cloud
+    <div class="set"><b>Marco’s jokes</b><div class="seg"><span class="${S.spicy ? 'on' : ''}" data-act="voice" data-v="1" role="button">Spicy</span><span class="${S.spicy ? '' : 'on'}" data-act="voice" data-v="0" role="button">Nice</span></div></div>
+    <div class="set"><b>Phone check-ins<i class="sub soft">Max 3 a day</i></b>${cloud
       ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
       : '<span class="soft">Coming soon</span>'}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
-    ${cloud && S.nudge.on ? `<div class="times"><label>Morning${timeSel('wake', 360, 660)}</label><label>Midday${timeSel('mid', 660, 900)}</label><label>Evening${timeSel('eve', 1080, 1290)}</label></div>` : ''}
-    <div class="set col"><b>Habits</b>${S.habits.map(h => `<div class="hrow"><span>${esc(h.name)}</span>${S.habits.length > 1 && !h.check ? `<a data-act="rm" data-id="${h.id}" role="button">Remove</a>` : ''}</div>`).join('')}</div>
+    ${cloud && S.nudge.on ? `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label><label><span>💪</span>Habit reminder${timeSel('mid', 660, 900)}</label><label><span>🌙</span>How was today?${timeSel('eve', 1080, 1290)}</label></div>` : ''}
+    <div class="set col"><b>Your habits</b>${S.habits.map(h => `<div class="hrow"><span>${esc(h.name)}</span>${h.check ? '<i class="soft">Evening check-in</i>' : S.habits.length > 1 ? `<a data-act="rm" data-id="${h.id}" role="button">Remove</a>` : ''}</div>`).join('')}</div>
     <div class="lnk" data-act="close" role="button">Close</div>`);
 }
 const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
@@ -237,6 +251,7 @@ function toast(t) {
 const buzz = () => navigator.vibrate?.(18);
 
 function doneHabit(h) {
+  missed = false;
   const before = doneN(), D = day();
   D.done[h.id] = 1; D.skip = D.skip.filter(i => i !== h.id);
   const all = doneN() === S.habits.length;
@@ -248,6 +263,22 @@ function answer(k, v) {
   D[k] = v; D.skip = D.skip.filter(i => i !== k);
   if (k === 'day') { fx = { seg: before, close: doneN() === S.habits.length }; buzz(); }
   toast(k === 'gut' ? line('gut', spicy()) : line(k, spicy(), v - 1));
+}
+
+// Apply one thing Marco logged from the chat; returns the chip text, or nothing if it didn't apply.
+const LV = ['', 'rough', 'okay', 'great'];
+function chatAct({ k, v } = {}) {
+  const D = day(), name = String(v ?? '').trim().slice(0, 38);
+  const h = S.habits.find(x => x.id === v || x.name.toLowerCase() === name.toLowerCase());
+  switch (k) {
+    case 'done': if (!h || h.check) return; if (!D.done[h.id]) doneHabit(h); return `✓ ${h.name} done`;
+    case 'undo': if (!h || !D.done[h.id]) return; delete D.done[h.id]; return `↺ ${h.name} un-ticked`;
+    case 'todo': if (!name) return; S.todos.push({ id: uid(), name, done: false }); return `+ To-do: ${name}`;
+    case 'todo_done': { const t = S.todos.find(x => !x.done && x.name.toLowerCase() === name.toLowerCase()); if (!t) return; t.done = true; return `✓ ${t.name}`; }
+    case 'sleep': case 'day': { const n = +v; if (![1, 2, 3].includes(n)) return; answer(k, n); return `${k === 'sleep' ? 'Sleep' : 'Today'}: ${LV[n]}`; }
+    case 'gut': { const n = +v; if (![0, 1].includes(n)) return; answer('gut', n); return `Gut: ${n ? 'fine' : 'off'}`; }
+    case 'habit': if (!name || S.habits.length >= 6 || h) return; S.habits.push({ id: uid(), name, sub: 'Habit' }); return `+ Habit: ${name}`;
+  }
 }
 
 function act(a, el) {
@@ -291,6 +322,12 @@ function act(a, el) {
       break;
     }
     case 'menu': settings(); return;
+    case 'chat': openChat({ S, key: CLOUD.key, face: () => marco(mood(), 0, 0), digest: () => digest(S), apply: chatAct, save: () => { save(); }, onClose: () => render() }); return;
+    // Friends: coming soon (Ori 2026-12-17: Eytan may build it; spec = the Buddy slides in app/src/ui.js)
+    case 'friends': sheet(`<h3>Friends</h3><div class="soon">
+      <div><span>🤝</span>Do a habit with a friend</div><div><span>🏁</span>Race each other all week</div>
+      <div><span>☕</span>Loser buys coffee</div><div><span>😏</span>Marco keeps score</div></div>
+      <div class="pri off">Coming soon</div><div class="lnk" data-act="close" role="button">Close</div>`); return;
     case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
     case 'nudge': nudge(el.dataset.v === '1'); return;
     case 'rm':
@@ -302,7 +339,7 @@ function act(a, el) {
 
 async function nudge(on) {
   try {
-    if (on) { await N.turnOn(S.secret, snapshot()); S.nudge.on = true; note = 'On. Max 3 a day.'; }
+    if (on) { await N.turnOn(S.secret, snapshot()); S.nudge.on = true; note = ''; }
     else { await N.turnOff(S.secret); S.nudge.on = false; note = ''; }
   } catch (e) {
     note = String(e.message) === 'blocked' ? 'Blocked in your phone settings' : 'Couldn’t reach the cloud. Try again.';
@@ -348,7 +385,7 @@ function fit() {
 }
 
 document.addEventListener('click', e => { if (Date.now() - held < 400) return; const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); act(el.dataset.act, el); } });
-document.addEventListener('submit', e => { e.preventDefault(); act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
+document.addEventListener('submit', e => { if (!e.target.dataset.form) return; e.preventDefault(); act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
 document.addEventListener('change', e => { const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); } });
 document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 addEventListener('resize', () => render());
@@ -361,7 +398,7 @@ setInterval(() => { if (!document.hidden && document.getElementById('sheet').hid
   const gap = S.seen ? (Date.parse(dk()) - Date.parse(S.seen)) / 864e5 : 0;
   S.seen = dk();
   save(); render();
-  if (gap >= 2) toast(line('back', spicy()));
+  if (gap >= 2) { missed = true; render(); toast(line('back', spicy())); }
   const want = new URLSearchParams(location.search).get('do');
   if (want === 'todo') nameSheet('todo'); else if (want === 'day' || want === 'sleep') askSheet(want);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -6,3 +6,4 @@ export const CLOUD = {
   key: 'sb_publishable_ySLoZW8tMNbtflEjxf09qQ_UJjl1_qt',   // public by design (same as the Marco app)
 };
 export const FN = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-nudges` : '';
+export const FN_CHAT = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-chat` : '';

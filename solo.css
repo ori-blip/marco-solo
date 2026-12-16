@@ -91,3 +91,41 @@ body{max-width:430px;margin:0 auto}
 .lay-d .tz .todo{margin:0;flex:none}
 /* Shorter bottom buttons so nothing feels squashed */
 .lay-d .acts .pri,.lay-d .acts .lt,.lay-d .acts .pick3{height:52px;border-radius:26px}
+.hrow .soft{font-style:normal;font-size:14px;color:rgba(246,238,243,.75)}
+/* Settings wording pass (Ori, 2026-12-17): each check-in time says what Marco asks */
+.set b .sub{display:block;font-style:normal;font-weight:400;font-size:13px;margin-top:2px}
+.times{flex-direction:column;gap:6px}
+.times label{display:flex;align-items:center;gap:10px;font-size:15px;color:#F6EEF3}
+.times label span{font-size:18px;width:24px;text-align:center}
+.times select{margin:0 0 0 auto;width:120px}
+.set b:has(.sub){text-align:left}
+.set b:has(.sub){display:flex;flex-direction:column;align-items:flex-start}
+/* Friends (coming soon) */
+.top .frd{margin-left:auto;margin-right:8px}
+.soon{display:flex;flex-direction:column;gap:10px;margin:6px 0 18px}
+.soon div{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:18px;background:rgba(246,238,243,.05);font-size:16px}
+.soon span{font-size:20px}
+.pri.off{opacity:.45;pointer-events:none}
+/* Chat with Marco (tap Marco) */
+.chat{position:fixed;inset:0;z-index:60;background:#0E0A0D;display:flex;flex-direction:column;color:#F6EEF3;transform:translateY(24px);opacity:0;transition:transform .22s ease,opacity .22s ease;padding-bottom:env(safe-area-inset-bottom)}
+.chat.on{transform:none;opacity:1}
+.ch-top{display:flex;align-items:center;gap:10px;padding:calc(14px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid rgba(246,238,243,.06)}
+.ch-bk{width:36px;height:36px;display:grid;place-items:center;margin-left:-6px}
+.ch-o{width:40px;height:40px}.ch-o svg{width:100%;height:100%}
+.ch-top b{font:600 20px Fraunces,serif;display:block}.ch-st{font-size:13px;color:#4CC99A}
+.ch-ms{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:16px;overscroll-behavior:contain}
+.ch-ms>:first-child{margin-top:auto}
+.ch-m{max-width:82%;padding:11px 14px;border-radius:20px;font-size:16px;line-height:1.38;user-select:text;-webkit-user-select:text}
+.ch-me{align-self:flex-end;background:#C3B1FF;color:#1A1420;border-bottom-right-radius:6px}
+.ch-mc{align-self:flex-start;background:rgba(246,238,243,.08);border-bottom-left-radius:6px}
+.ch-err{color:rgba(246,238,243,.75)}
+.ch-tag{display:block;width:max-content;margin-top:8px;padding:5px 10px;border-radius:12px;background:rgba(76,201,154,.18);color:#7FDDB8;font-size:13px;font-weight:600}
+.ch-hint{display:block;margin-top:6px;font-size:13px;color:rgba(246,238,243,.6)}
+.ch-dots{display:flex;gap:5px;padding:16px}.ch-dots i{width:7px;height:7px;border-radius:50%;background:rgba(246,238,243,.5);animation:chd 1s infinite}
+.ch-dots i:nth-child(2){animation-delay:.15s}.ch-dots i:nth-child(3){animation-delay:.3s}
+@keyframes chd{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+.ch-in{display:flex;gap:10px;align-items:center;padding:10px 16px 16px}
+.ch-in input{flex:1;height:52px;border-radius:26px;border:0;background:rgba(246,238,243,.07);color:#F6EEF3;padding:0 18px;font:16px Inter,sans-serif;outline:none}
+.ch-in input::placeholder{color:rgba(246,238,243,.5)}
+.ch-in button{width:52px;height:52px;border-radius:50%;border:0;background:#C3B1FF;display:grid;place-items:center;flex:none}
+.chat.rec .ch-in button{animation:chd 1s infinite}
