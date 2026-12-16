@@ -89,7 +89,7 @@ function draw() {
   if (!el.isConnected) return;
   el.querySelector('.ch-o').innerHTML = C.face();
   el.querySelector('.ch-st').textContent = busy ? 'typing…' : 'Here for you';
-  const hello = !S.chat.length ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span><span class="ch-hint">I read your Marco data to answer. Marco’s cloud saves nothing.</span></div>` : '';
+  const hello = !S.chat.length ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span><span class="ch-hint">Chats aren’t saved in the cloud</span></div>` : '';
   el.querySelector('.ch-ms').innerHTML = hello + S.chat.map((m, i) =>
     `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${m.photo ? `<img class="ch-ph" src="${m.photo}" alt="">` : ''}${m.t === '📷' ? '' : esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}${m.sug && !m.sugDone ? `<a class="ch-try" data-sug="${i}" role="button">＋ Try “${esc(m.sug)}”</a>` : ''}</div>`).join('')
     + (busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : '');
