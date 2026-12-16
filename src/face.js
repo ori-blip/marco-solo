@@ -14,8 +14,8 @@ const VOICE = ['Marco is calm', 'Marco is waiting', 'Marco is restless', 'Marco 
 const FEAT = '#3A2436';
 let uidSeq = 0;
 
-export function marco(mood, total = 0, done = 0, { fresh = -1, close = false } = {}) {
-  const id = 'm' + (++uidSeq), st = STAGE[mood] ?? 0, happy = mood === MOOD_DONE;
+export function marco(mood, total = 0, done = 0, { fresh = -1, close = false, joy = false } = {}) {
+  const id = 'm' + (++uidSeq), st = joy ? 0 : STAGE[mood] ?? 0, happy = joy || mood === MOOD_DONE;
   const ln = (d, w) => `<path d="${d}" stroke="${FEAT}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
   const mx = x => 200 - x;
   const ry = [17, 17, 16, 15, 13][st], dx = st === 1 ? 5 : 0;

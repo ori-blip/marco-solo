@@ -191,3 +191,6 @@ body{max-width:430px;margin:0 auto}
 #app{overflow:hidden}#app>div{width:calc(100% / var(--z,1));height:calc(100% / var(--z,1));transform:scale(var(--z,1));transform-origin:0 0}#sheet{overflow:hidden}
 #sheet .sh{width:calc(100% / var(--z,1));max-width:none;flex-shrink:0;max-height:calc(100dvh / var(--z,1));transform:scale(var(--z,1));transform-origin:0 100%}
 .ch-tx{min-width:0;width:0;flex:1}
+/* Boop: a squish and bounce, like the desk Marco's side button */
+.mw.boop .mb{transform-box:fill-box;transform-origin:50% 90%;animation:boop .9s cubic-bezier(.3,1.6,.5,1)}
+@keyframes boop{0%{transform:scale(1)}15%{transform:scale(1.12,.86)}35%{transform:scale(.92,1.1) translateY(-10px)}55%{transform:scale(1.04,.97)}75%{transform:scale(.99,1.01)}100%{transform:none}}

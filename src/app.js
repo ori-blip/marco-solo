@@ -101,11 +101,11 @@ const ASK = {
   gut: { t: 'Gut part of it?', s: 'Just curious', o: [['👍', 'Yes'], ['👎', 'No']] },
 };
 
-let boopM = null, boopT;                                 // tap Marco: one of his other faces for a moment
+let boopM = null, boopT;                                 // tap Marco: his happy face for a moment
 let fx = null;                                           // one-shot hop + burst on the next render
 function face() {
   const f = fx; fx = null;
-  return `<div class="mw${f || boopM != null ? ' hop' : ''}" data-act="boop" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(boopM ?? mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close })}</div></div>`;
+  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div></div>`;
 }
 function burst() {
   let s = '<div class="burst" aria-hidden="true">';
@@ -468,12 +468,10 @@ function act(a, el) {
       break;
     case 'undo': if (h && D.done[h.id]) { delete D.done[h.id]; closeSheet(); toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
     case 'ww': showWorks(); return;
-    case 'boop': {
-      const m = mood(); let r; do { r = Math.floor(Math.random() * 6); } while (r === m || r === boopM);
-      boopM = r; buzz(); clearTimeout(boopT);
-      boopT = setTimeout(() => { boopM = null; if (document.getElementById('sheet').hidden) render(); }, 1600);
+    case 'boop':                                          // tap Marco: his happy face, same colour, a squishy bounce (like the desk Marco)
+      boopM = Date.now(); buzz(); clearTimeout(boopT);
+      boopT = setTimeout(() => { boopM = null; if (document.getElementById('sheet').hidden) render(); }, 1300);
       render(); return;
-    }
     case 'todo': if (!t) return; t.done = true; toast(line('todo', spicy())); closeSheet(); break;
     case 'all': todoList(); return;
     case 'up': {
