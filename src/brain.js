@@ -77,7 +77,7 @@ function perm(pairs, seed, R = 2000) {
 //     most. Never "how the day went" as a cause: that's the result we care about, not a lever.
 const Q = 0.05;                                                    // false-finding rate (Benjamini-Hochberg)
 const MIN = { day: 0.3, sleep: 0.3, habit: 0.2 };                  // smallest difference worth saying (1-3 scale / share)
-export function patterns(S, keys, today) {
+export function patterns(S, keys, today, raw = false) {
   const past = keys.filter(k => k !== today && S.days[k]);
   const pos = Object.fromEntries(keys.map((k, i) => [k, i]));     // 0 = today, counting back
   const shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return dk(d); };
@@ -152,6 +152,7 @@ export function patterns(S, keys, today) {
     return perm(rows, t.seed + 900).p < 0.10;                      // still there on its own: keep it (lean to keeping)
   });
   const ranked = [...lines.values()].sort((a, b) => b.score - a.score || b.parts.length - a.parts.length);
+  if (raw) return { real, split, D };                               // for the What's working page (insights)
   const out = ranked.slice(0, 3).map((L, i) => {
     const loop = L.parts.find(t => t.loop), rest = L.parts.filter(t => !t.loop);
     const bits = rest.map(t => one(L.name, t) + (t.chain ? `, and then ${t.chain}` : ''));
@@ -209,4 +210,43 @@ export function digest(S, now = new Date()) {
     `gut: part of ${gutYes} of ${rough.length} rough days`,
     `patterns (forward in time, one line per thing they can change; [strong] = probably real, [hint] = could be coincidence): ${p.length ? '\n' + p.join('\n') : 'not enough data yet'}`,
   ].join('\n');
+}
+
+// What's working (Ori, 2026-12-17): the same proven links as the chat's patterns, as numbers for the screen.
+// Only links that passed every check above. A habit with none yet is "testing" (about 21 days of data are needed).
+export const NEED_DAYS = 21;
+export function insights(S, now = new Date()) {
+  const L = dayNow(now), keys = lastDays(42, L), today = dk(L);
+  const { real, split, D } = patterns(S, keys, today, true);
+  const past = keys.filter(k => k !== today && S.days[k]);
+  const share = (ks, f) => ks.length ? ks.filter(f).length / ks.length : 0;
+  const goodN = v => split === 3 ? v === 3 : v !== 1;
+  const x = r => r >= 1.95 ? `${Math.round(r)}×` : `${r.toFixed(1)}×`;
+  // One link as a big number + a few words. Helps: "2×" more good nights/days; or fewer rough ones if that says it better.
+  const stat = t => {
+    const yes = t.ks.filter(k => t.xf(k)), no = t.ks.filter(k => !t.xf(k));
+    const good = t.to === 'sleep' ? goodN : v => v === 3, word = t.to === 'sleep' ? (split === 3 ? 'great nights' : 'good nights') : 'good days';
+    const gw = share(yes, k => good(t.yf(k))), gn = share(no, k => good(t.yf(k)));
+    const rw = share(yes, k => t.yf(k) === 1), rn = share(no, k => t.yf(k) === 1);
+    if (t.gap > 0) {
+      if (gn > 0 && gw / gn >= 1.2) return { big: x(gw / gn), small: word };
+      if (rw > 0 && rn / rw >= 1.2) return { big: x(rn / rw), small: `fewer rough ${t.to === 'sleep' ? 'nights' : 'days'}` };
+      if (gn === 0 && gw > 0) return { big: `${Math.round(gw * 10)} of 10`, small: word };
+      return { big: 'Better', small: t.to === 'sleep' ? 'sleep' : 'days' };
+    }
+    return { big: 'Worse', small: t.to === 'sleep' ? 'sleep' : 'days' };
+  };
+  const size = t => Math.abs(t.gap) / 2 * (t.to === 'day' ? 0.5 : 1);
+  const habits = S.habits.filter(h => !h.check).map(h => {
+    const links = real.filter(t => t.lever === h && (t.to === 'sleep' || t.to === 'day')).sort((a, b) => size(b) - size(a));
+    const first = past.filter(k => D(k).done?.[h.id]).at(-1);                 // oldest day it was ticked
+    const days = first ? past.filter(k => k >= first).length : 0;
+    const helps = links.filter(t => t.gap > 0).map(t => t.to === 'sleep' ? 'better sleep' : 'better days');
+    const hurts = links.filter(t => t.gap < 0).map(t => t.to === 'sleep' ? 'worse sleep' : 'worse days');
+    return { id: h.id, name: h.name, proven: links.length > 0, good: links.length > 0 && links[0].gap > 0, to: links[0]?.to,
+      score: links.reduce((a, t) => a + size(t), 0), ...(links.length ? stat(links[0]) : {}), helps, hurts, days };
+  }).sort((a, b) => (b.proven - a.proven) || (b.score - a.score) || (b.days - a.days));
+  const sd = real.find(t => t.lever === 'sleep' && t.to === 'day' && t.gap > 0);
+  const chain = sd ? { big: `${Math.round(share(sd.ks.filter(k => sd.xf(k)), k => sd.yf(k) === 3) * 10)} of 10`, night: split === 3 ? 'Great' : 'Good' } : null;
+  return { habits, chain, days: past.length };
 }

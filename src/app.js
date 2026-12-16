@@ -4,7 +4,8 @@ import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
 import { line, say, kind } from './voice.js';
 import * as N from './nudge.js';
 import { openChat } from './chat.js';
-import { digest, aliases, todayKey, dayNow } from './brain.js';
+import { digest, aliases, todayKey, dayNow, insights } from './brain.js';
+import { openWorks } from './works.js';
 import { CLOUD } from './config.js';
 import * as B from './backup.js';
 
@@ -25,7 +26,8 @@ const fresh = () => ({
 });
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
-S.v ??= 1; S.notes ??= []; S.gone ??= []; S.bk ??= B.newCode();                // older saves: add the newer fields
+S.v ??= 1; S.notes ??= []; S.gone ??= []; S.bk ??= B.newCode(); S.known ??= [];
+S.tapped ??= Object.values(S.days).some(D => Object.keys(D.done || {}).length > 0);   // has ticked a habit before                // older saves: add the newer fields
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} N.sync(S.secret, snapshot()); B.schedule(S, CLOUD.key); };
 
 const pad = n => String(n).padStart(2, '0');
@@ -57,16 +59,15 @@ function weekCount(h) {
   return n;
 }
 
-// What Marco asks about next (his big line + the bottom buttons).
+// What Marco asks on home (his big line + the bottom buttons). Only his check-ins (Ori, 2026-12-17: clean open,
+// nothing picked, no Done/Later; you tick a habit by tapping its tile). The gut question only comes right after a
+// Rough or Meh answer, and is gone an hour later, so it never shows up out of context.
 function queue() {
-  const D = day(), m = mins(), out = [], later = [];
-  const push = (x, id) => (D.skip.includes(id) ? later : out).push(x);
-  if (D.day != null && D.day < 3 && D.gut == null) out.push({ type: 'gut' });
+  const D = day(), m = mins(), out = [];
+  if (D.day != null && D.day < 3 && D.gut == null && D.dayAt && Date.now() - D.dayAt < 3600e3 && !D.skip.includes('gut')) out.push({ type: 'gut' });
   if (m >= 18 * 60 && D.day == null && !D.skip.includes('day')) out.push({ type: 'day' });
   if (m >= 4 * 60 && m < 12 * 60 && D.sleep == null && !D.skip.includes('sleep')) out.push({ type: 'sleep' });
-  for (const h of S.habits) if (!h.check && !isDone(h)) push({ type: 'habit', h }, h.id);
-  for (const t of S.todos) if (!t.done) push({ type: 'todo', t }, t.id);
-  return [...out, ...later];
+  return out;
 }
 
 // What the cloud needs to send the right nudge (and nothing when it's done).
@@ -90,7 +91,8 @@ const iconOf = h => {
 };
 const chk = (s = 14, c = '#10251C') => `<svg width="${s}" height="${s}" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
-const FRIENDS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2a4.5 4.5 0 0 1 5 4.8"/></svg>`;
+const SPARK = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M19 17v4M17 19h4"/></svg>`;
+const ASKBAR = `<div class="askbar" data-act="chat" role="button">Ask Marco anything…<span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span></div>`;
 const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
 const ASK = {
   sleep: { t: 'How’d you sleep?', s: 'Morning check-in', o: [['😴', 'Rough'], ['😐', 'Okay'], ['😎', 'Great']] },
@@ -98,10 +100,11 @@ const ASK = {
   gut: { t: 'Gut part of it?', s: 'Just curious', o: [['👍', 'Yes'], ['👎', 'No']] },
 };
 
+let boopM = null, boopT;                                 // tap Marco: one of his other faces for a moment
 let fx = null;                                           // one-shot hop + burst on the next render
 function face() {
   const f = fx; fx = null;
-  return `<div class="mw${f ? ' hop' : ''}" data-act="chat" role="button" aria-label="Talk to Marco"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close })}</div></div>`;
+  return `<div class="mw${f || boopM != null ? ' hop' : ''}" data-act="boop" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(boopM ?? mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close })}</div></div>`;
 }
 function burst() {
   let s = '<div class="burst" aria-hidden="true">';
@@ -114,37 +117,37 @@ function burst() {
 
 // ---------- the one screen ----------
 function home() {
-  const q = queue(), now = q[0], n = doneN(), tot = S.habits.length, D = day();
-  let title, sub, acts;
-  if (!now) {
-    title = 'All done';
-    sub = `<b>${n} of ${tot}</b> · Marco sleeps happy`;
-    acts = `<div class="pri off">${chk(17, 'rgba(27,20,38,.5)')} All done today</div>`;
-  } else if (ASK[now.type]) {
-    const a = ASK[now.type];
-    title = a.t; sub = `<b>${a.s}</b> · 1 tap`;
-    acts = a.o.map(([e, w], i) => `<div class="pick3" data-act="ans" data-k="${now.type}" data-v="${now.type === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('');
+  const q = queue(), now = q[0], n = doneN(), tot = S.habits.length, D = day(), ann = announcing();
+  let title, sub, l2 = '', acts = ASKBAR;
+  if (now) {
+    if (now.type === 'gut') { const [e, w] = ASK.day.o[D.day - 1]; title = `${w} day. Gut part of it?`; sub = `<span class="chip">${e} ${w}, saved</span> · 1 more tap`; }
+    else { title = ASK[now.type].t; sub = `<b>${ASK[now.type].s}</b> · 1 tap`; }
+    acts = picks(now.type);
+  } else if (ann) {
+    title = `${esc(ann.name)} is working`; l2 = ' ok" data-act="ww" role="button';
+    sub = `${ann.to === 'sleep' ? 'You sleep better after it' : 'Your days go better'} · <span class="lav">See why ›</span>`;
+  } else if (n === tot) {
+    title = 'All done'; sub = `<b>${n} of ${tot}</b> · Marco sleeps happy`;
   } else {
-    title = now.type === 'habit' ? say(now.h, spicy(), todayKey()) : esc(now.t.name);
-    sub = `<b>${now.type === 'habit' ? esc(now.h.sub || 'Habit') : 'To-do'}</b> · ${n} of ${tot} today`;
-    acts = `<div class="pri" data-act="done" role="button">${chk(17, '#1B1426')} Done</div><div class="lt" data-act="later" role="button">Later</div>`;
+    const h = S.habits.find(x => !x.check && !isDone(x));
+    title = h ? say(h, spicy(), todayKey()) : 'Almost there';
+    sub = S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap a habit when it’s done</b>';
   }
-  const nowId = now?.type === 'habit' ? now.h.id : null;
   const tiles = S.habits.map(h => {
     const ok = isDone(h, D), c = h.check ? (D.day ? ['', '😖', '😐', '😎'][D.day] : '') : '';
-    return `<div class="tile${nowId === h.id ? ' now' : ''}${ok ? ' ok' : ''}" data-act="habit" data-id="${h.id}" role="button">
+    return `<div class="tile${ok ? ' ok' : ''}" data-act="habit" data-id="${h.id}" role="button">
       <div class="ring">${ok ? (c ? `<span class="em">${c}</span>` : chk()) : iconOf(h)}</div><b>${esc(h.name)}</b><span><em>${weekCount(h)}</em> this week</span></div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
   // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
-  const open = S.todos.filter(t => !t.done && t !== now?.t), shown = open.slice(0, 3);   // the one Marco asks about isn't repeated
+  const open = S.todos.filter(t => !t.done), shown = open.slice(0, 3);
   const todo = shown.map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${i === shown.length - 1 && open.length > shown.length ? `<span class="more" data-act="all" role="button">${open.length - shown.length} more</span>` : ''}</div>`).join('');
   // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
   // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
-    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd" data-act="friends" role="button" aria-label="Friends">${FRIENDS}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
+    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face()}
-    ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2">${sub}</div>
+    ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2${l2}">${sub}</div>
     <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
     <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}</div>
     <div class="next"><div class="acts">${acts}</div></div></div>`;
@@ -172,8 +175,36 @@ addEventListener('popstate', () => {
   const o = document.getElementById('sheet'); if (o.hidden) return;
   if (shBack.length) o.querySelector('.sh').innerHTML = shBack.pop(); else o.hidden = true;
 });
-const askSheet = k => sheet(`<h3>${ASK[k].t}</h3><div class="acts">${ASK[k].o.map(([e, w], i) =>
-  `<div class="pick3" data-act="ans" data-k="${k}" data-v="${k === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('')}</div><div class="lnk" data-act="close" role="button">Close</div>`);
+const picks = k => ASK[k].o.map(([e, w], i) =>
+  `<div class="pick3" data-act="ans" data-k="${k}" data-v="${k === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('');
+const askSheet = k => sheet(`<h3>${ASK[k].t}</h3><div class="acts">${picks(k)}</div><div class="lnk" data-act="close" role="button">Close</div>`);
+// Step 2 in the Feel card, right after a Rough or Meh answer (Ori, 2026-12-17).
+const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
+  sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
+// Tap a ticked habit: its card, with Undo (no accidental un-ticks) and what it does for you.
+function habitCard(h) {
+  const x = getI().habits.find(i => i.id === h.id);
+  const what = x?.helps.length ? `<div class="hc-helps">Helps: ${x.helps.join(', ')}</div>` : x?.hurts.length ? `<div class="hc-helps no">Linked to ${x.hurts.join(', ')}</div>` : '';
+  sheet(`<h3>${esc(h.name)}</h3><div class="soft hc-sub">✓ Done today · ${weekCount(h)} this week</div>${what}
+    <div class="acts"><div class="lt hc-undo" data-act="undo" data-id="${h.id}" role="button">↺ Undo</div></div><div class="lnk lav" data-act="ww" role="button">See what’s working ›</div>`);
+}
+// What's working: proven links from brain.js, worked out once per day (or when habits change).
+let I = null, Ik = '';
+function getI() { const k = `${todayKey()}|${Object.keys(S.days).length}|${S.habits.map(h => h.id + h.name).join()}`; if (k !== Ik) { I = insights(S); Ik = k; } return I; }
+const announcing = () => (S.ann && !S.ann.seen && S.ann.day === todayKey() ? S.ann : null);
+// A habit newly proven to help: Marco says it once on home that day, and the ✦ gets a dot until you look.
+function checkNew() {
+  const good = getI().habits.filter(h => h.good), fresh = good.find(h => !S.known.includes(h.id));
+  if (!fresh) return;
+  S.known = [...new Set([...S.known, ...good.map(h => h.id)])];
+  S.ann = { id: fresh.id, name: fresh.name, to: fresh.to, day: todayKey(), seen: false };
+  save(); if (document.getElementById('sheet').hidden) render();
+}
+function showWorks() {
+  if (S.ann) S.ann.seen = true; save(); render();
+  const go = () => openWorks({ I: getI(), icon: id => iconOf(S.habits.find(h => h.id === id) || { name: '?' }), onClose: () => render() });
+  if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go();
+}
 const nameSheet = (what) => {
   sheet(`<h3>${what === 'todo' ? 'Add a to-do' : 'New habit'}</h3><form data-form="${what}"><input id="nm" maxlength="38" autocomplete="off" placeholder="${what === 'todo' ? 'Call the bank' : 'Read 10 pages'}">${what === 'todo' ? `<div class="acts"><div class="pri" data-act="save" data-k="todo" data-first="1" role="button">Do first</div><div class="lt wide" data-act="save" data-k="todo" role="button">Later</div></div>` : `<div class="pri" data-act="save" data-k="habit" role="button">Add</div>`}</form><div class="lnk" data-act="close" role="button">Cancel</div>`);
   setTimeout(() => document.getElementById('nm')?.focus(), 60);
@@ -192,6 +223,7 @@ function settings() {
       ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
       : '<span class="soft">Coming soon</span>'}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
     ${cloud && S.nudge.on ? `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label><label><span>💪</span>Habit reminder${timeSel('mid', 660, 900)}</label><label><span>🌙</span>How was today?${timeSel('eve', 1080, 1290)}</label></div>` : ''}
+    <div class="set" data-act="friends" role="button"><b>Friends</b><span class="go">Coming soon</span></div>
     <div class="set" data-act="backup" role="button"><b>Backup<i class="sub soft">${backedUp()}</i></b><span class="go">Your code</span></div>
     <div class="set col"><b>Your habits</b>${S.habits.map(h => `<div class="hrow"><span>${esc(h.name)}</span>${h.check ? '<i class="soft">Evening check-in</i>' : S.habits.length > 1 ? `<a data-act="rm" data-id="${h.id}" role="button">Remove</a>` : ''}</div>`).join('')}</div>
     <div class="lnk" data-act="close" role="button">Close</div>`);
@@ -303,7 +335,7 @@ function doneHabit(h) {
 function answer(k, v) {
   const D = day(), before = doneN();
   D[k] = v; D.skip = D.skip.filter(i => i !== k);
-  if (k === 'day') { fx = { seg: before, close: doneN() === S.habits.length }; buzz(); }
+  if (k === 'day') { D.dayAt = Date.now(); fx = { seg: before, close: doneN() === S.habits.length }; buzz(); if (v < 3) return; }
   toast(k === 'gut' ? line('gut', spicy()) : line(k, spicy(), v - 1));
 }
 
@@ -420,12 +452,27 @@ function act(a, el) {
       toast(line('later', spicy()));
       break;
     }
-    case 'ans': answer(el.dataset.k, +el.dataset.v); closeSheet(); break;
+    case 'ans': {
+      const k = el.dataset.k, v = +el.dataset.v, inSheet = !!el.closest('#sheet');
+      answer(k, v);
+      if (inSheet && k === 'day' && v < 3) gutStep(); else if (inSheet) closeSheet();
+      break;
+    }
+    case 'gutskip': D.skip = [...D.skip.filter(i => i !== 'gut'), 'gut']; closeSheet(); break;
     case 'habit':
       if (!h) return;
       if (h.check) { askSheet('day'); return; }
-      if (D.done[h.id]) { delete D.done[h.id];  } else doneHabit(h);
+      if (D.done[h.id]) { habitCard(h); return; }
+      doneHabit(h); S.tapped = true;
       break;
+    case 'undo': if (h && D.done[h.id]) { delete D.done[h.id]; closeSheet(); toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
+    case 'ww': showWorks(); return;
+    case 'boop': {
+      const m = mood(); let r; do { r = Math.floor(Math.random() * 6); } while (r === m || r === boopM);
+      boopM = r; buzz(); clearTimeout(boopT);
+      boopT = setTimeout(() => { boopM = null; if (document.getElementById('sheet').hidden) render(); }, 1600);
+      render(); return;
+    }
     case 'todo': if (!t) return; t.done = true; toast(line('todo', spicy())); closeSheet(); break;
     case 'all': todoList(); return;
     case 'up': {
@@ -518,7 +565,7 @@ document.addEventListener('change', e => { const k = e.target.dataset?.time; if 
 document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 addEventListener('resize', () => render());
 document.fonts?.ready.then(fit);
-document.addEventListener('visibilitychange', async () => { if (!document.hidden) { await inbox(); save(); render(); } });
+document.addEventListener('visibilitychange', async () => { if (!document.hidden) { await inbox(); save(); render(); setTimeout(checkNew, 400); } });
 setInterval(() => { if (!document.hidden && document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
 
 (async () => {
@@ -527,6 +574,7 @@ setInterval(() => { if (!document.hidden && document.getElementById('sheet').hid
   S.seen = todayKey();
   save(); render();
   if (gap >= 2) { missed = true; render(); toast(line('back', spicy())); }
+  setTimeout(checkNew, 400);
   const want = new URLSearchParams(location.search).get('do');
   if (want === 'todo') nameSheet('todo'); else if (want === 'day' || want === 'sleep') askSheet(want);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
