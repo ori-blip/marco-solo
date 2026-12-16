@@ -1,6 +1,8 @@
 // Chat with Marco (tap Marco). Full screen: back, Marco's live face, messages, "Tell Marco anything…" + mic.
-// Each message sends the phone's digest (brain.js) + the last 12 messages to solo-chat; Marco's actions
-// (tick a habit, add a to-do, log sleep...) are applied here on the phone, and shown as chips.
+// Each message sends the phone's digest (brain.js) + this session's messages to solo-chat; Marco's actions
+// (tick a habit, add a to-do, log sleep...) are applied here on the phone and shown as chips.
+// Review fixes (2026-12-17): one message at a time, failed messages aren't resent, only the last 3 hours are sent
+// (older turns were already applied), the day is stamped when you hit send, home refreshes even if you left.
 import { FN_CHAT } from './config.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -9,12 +11,14 @@ const SEND = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
 const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const FAIL = { nokey: 'My brain isn’t switched on yet. Soon!', limit: 'I’m talked out for today. Tomorrow?', down: 'Brain freeze. Try again?', net: 'No signal. Try again?' };
+const SESSION = 3 * 3600e3;                                     // older messages stay on screen but aren't sent
 
-let C = null;                                                   // { S, face, apply, save, digest, el, busy }
+let C = null;                                                   // { S, face, apply, save, digest, refresh, el }
+let lastSend = 0, busy = false;                                 // busy lives here: leaving and reopening can't double-send
 
 export function openChat(ctx) {
   if (C?.el?.isConnected) return;
-  C = { ...ctx, busy: false };
+  C = { ...ctx };
   ctx.S.chat ??= [];
   const el = document.createElement('div');
   el.className = 'chat'; el.innerHTML = `
@@ -26,21 +30,26 @@ export function openChat(ctx) {
   history.pushState({ chat: 1 }, '');
   el.querySelector('.ch-bk').onclick = () => history.back();
   const input = el.querySelector('input'), btn = el.querySelector('button');
-  const setBtn = () => { btn.innerHTML = input.value.trim() || !SR ? SEND : MIC; };
+  const setBtn = () => { btn.innerHTML = input.value.trim() || !SR ? SEND : MIC; btn.disabled = busy; };
+  C.setBtn = setBtn;
   input.oninput = setBtn; setBtn();
   el.querySelector('form').onsubmit = e => {
     e.preventDefault();
+    if (busy) return;
     const t = input.value.trim();
-    if (!t) { if (SR) listen(input, setBtn); return; }
-    input.value = ''; setBtn(); send(t);
+    if (!t) { if (SR && Date.now() - lastSend > 800) listen(input, setBtn); return; }
+    lastSend = Date.now(); input.value = ''; send(t);
   };
+  // Keep the input above the Android keyboard.
+  const vv = window.visualViewport;
+  if (vv) { const fit = () => { if (!el.isConnected) return vv.removeEventListener('resize', fit); el.style.height = vv.height + 'px'; scrollEnd(); }; vv.addEventListener('resize', fit); fit(); }
   draw();
 }
 
 addEventListener('popstate', () => { if (C?.el?.isConnected) close(); });
 function close() {
-  const el = C.el; el.classList.remove('on');
-  setTimeout(() => el.remove(), 220);
+  const el = C.el; C.open = false; el.classList.remove('on');
+  el.remove();                                                  // gone at once, so tapping Marco again works
   C.onClose?.();
 }
 
@@ -53,34 +62,41 @@ function listen(input, setBtn) {
   r.start();
 }
 
+const scrollEnd = () => { const ms = C?.el?.querySelector('.ch-ms'); if (ms) ms.scrollTop = ms.scrollHeight; };
 function draw() {
   const { S, el } = C;
+  if (!el.isConnected) return;
   el.querySelector('.ch-o').innerHTML = C.face();
-  el.querySelector('.ch-st').textContent = C.busy ? 'typing…' : 'Here for you';
-  const hello = !S.chat.length ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span></div>` : '';
+  el.querySelector('.ch-st').textContent = busy ? 'typing…' : 'Here for you';
+  const hello = !S.chat.length ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span><span class="ch-hint">I read your Marco data to answer. Marco’s cloud saves nothing.</span></div>` : '';
   el.querySelector('.ch-ms').innerHTML = hello + S.chat.map(m =>
-    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag">${esc(c)}</span>`).join('')}</div>`).join('')
-    + (C.busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : '');
-  const ms = el.querySelector('.ch-ms'); ms.scrollTop = ms.scrollHeight;
+    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}</div>`).join('')
+    + (busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : '');
+  C.setBtn?.(); scrollEnd();
 }
 
 async function send(t) {
-  const { S } = C;
-  S.chat.push({ r: 'u', t });
-  C.busy = true; draw();
+  const { S } = C, at = Date.now(), dayKey = C.today();   // the day you meant, even if the reply lands after midnight
+  const mine = { r: 'u', t, at };
+  S.chat.push(mine);
+  busy = true; draw();
+  const A = C.aliases();                                      // the names Marco sees in this digest
+  const msgs = S.chat.filter(m => !m.err && (m.at ?? 0) > at - SESSION).slice(-8).map(m => ({ r: m.r, t: m.t }));
   let out;
   try {
     const r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
-      body: JSON.stringify({ secret: S.secret, data: C.digest(), msgs: S.chat.filter(m => !m.err).slice(-12).map(m => ({ r: m.r, t: m.t })) }) });
-    out = await r.json();
+      body: JSON.stringify({ secret: S.secret, data: C.digest(), msgs }) });
+    out = await r.json().catch(() => ({ error: 'down' }));
   } catch { out = { error: 'net' }; }
-  C.busy = false;
+  busy = false;
   if (out?.error || typeof out?.reply !== 'string') {
-    S.chat.push({ r: 'm', t: FAIL[out?.error] || FAIL.down, err: 1 });
+    mine.err = 1;                                                // this message is not sent again
+    S.chat.push({ r: 'm', t: FAIL[out?.error] || FAIL.down, err: 1, at: Date.now() });
   } else {
-    const chips = (out.actions || []).map(a => C.apply(a)).filter(Boolean);
-    S.chat.push({ r: 'm', t: out.reply, chips });
+    const chips = (out.actions || []).map(a => C.apply(a, dayKey, A)).filter(Boolean);
+    S.chat.push({ r: 'm', t: out.reply, chips, at: Date.now() });
   }
   S.chat = S.chat.slice(-60);
   C.save(); draw();
+  if (!C.el.isConnected) C.refresh?.();                          // left the chat before the reply: update home
 }

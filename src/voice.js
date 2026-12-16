@@ -55,7 +55,9 @@ export function line(key, spicy, i) {
   const set = i == null ? L[key] : L[key][i];
   return pick(key + (i ?? ''), set[spicy ? 'spicy' : 'nice']);
 }
+// Which set of lines: the built-in Move / Screens off keep theirs until renamed (then h.kind = 'any').
+export const kind = h => h.kind ?? (h.id === 'move' || h.id === 'off' ? h.id : 'any');
 export function say(h, spicy, day) {
-  const set = L.say[h.id === 'move' || h.id === 'off' ? h.id : 'any'][spicy ? 'spicy' : 'nice'];
+  const set = L.say[kind(h)][spicy ? 'spicy' : 'nice'];
   return steady(day + h.id, set).replace('{n}', h.name);
 }
