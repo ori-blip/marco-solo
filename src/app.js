@@ -135,9 +135,9 @@ function home() {
     sub = S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap a habit when it’s done</b>';
   }
   const tiles = S.habits.map(h => {
-    const ok = isDone(h, D), c = h.check ? (D.day ? ['', '😖', '😐', '😎'][D.day] : '') : '';
+    const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
     return `<div class="tile${ok ? ' ok' : ''}" data-act="habit" data-id="${h.id}" role="button">
-      <div class="ring">${ok ? (c ? `<span class="em">${c}</span>` : chk()) : iconOf(h)}</div><b>${esc(h.name)}</b><span><em>${weekCount(h)}</em> this week</span></div>`;
+      <div class="ring">${ok ? chk() : iconOf(h)}</div><b>${esc(h.name)}</b><span><em>${weekCount(h)}</em> this week</span></div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
   // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
