@@ -365,7 +365,44 @@ function drop() {
   save(); render();
   if (!document.getElementById('sheet').hidden) todoList();
 }
-document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (drag || hdrag) e.preventDefault(); }, { passive: false });
+
+// ---------- press and hold a habit tile, then drag it to a new place in the grid (Ori, 2026-12-17) ----------
+let hdrag = null;
+document.addEventListener('pointerdown', e => {
+  const tile = e.target.closest('.hab .tile'); if (!tile || layers.length) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  const timer = setTimeout(() => {
+    const tiles = [...tile.parentElement.querySelectorAll('.tile')], slots = tiles.map(t => t.getBoundingClientRect());
+    const from = tiles.indexOf(tile);
+    hdrag = { tile, tiles, slots, from, to: from, x0, y0 };
+    tile.classList.add('lift'); tile.parentElement.classList.add('dragging'); buzz();
+  }, 380);
+  const move = ev => { if (!hdrag && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { clearTimeout(timer); off(); } };
+  const up = () => { clearTimeout(timer); off(); if (hdrag) hdrop(); };
+  const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+document.addEventListener('pointermove', e => {
+  if (!hdrag) return;
+  e.preventDefault();
+  const { tile, tiles, slots, from } = hdrag, dx = e.clientX - hdrag.x0, dy = e.clientY - hdrag.y0, me = slots[from];
+  tile.style.transform = `translate(${dx}px,${dy}px) scale(1.06)`;
+  const cx = me.left + me.width / 2 + dx, cy = me.top + me.height / 2 + dy;           // where the lifted tile's middle is now
+  let to = from, best = Infinity;
+  slots.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy); if (d < best) { best = d; to = i; } });
+  if (to === hdrag.to) return;
+  hdrag.to = to; navigator.vibrate?.(8);
+  const order = tiles.map((_, i) => i); order.splice(from, 1); order.splice(to, 0, from);   // order[slot] = tile index
+  order.forEach((ti, slot) => { if (ti === from) return; const a = slots[ti], b = slots[slot]; tiles[ti].style.transform = slot === ti ? '' : `translate(${b.left - a.left}px,${b.top - a.top}px)`; });
+}, { passive: false });
+function hdrop() {
+  const { from, to, tiles } = hdrag; hdrag = null; held = Date.now();
+  const ids = tiles.map(t => t.dataset.id), moved = ids.splice(from, 1)[0]; ids.splice(to, 0, moved);
+  const by = Object.fromEntries(S.habits.map(h => [h.id, h]));
+  if (from !== to && ids.every(id => by[id])) { S.habits = ids.map(id => by[id]); save(); }
+  render();
+}
 
 // ---------- actions ----------
 let toastT, note = '';

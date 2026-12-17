@@ -225,3 +225,5 @@ html.lock,html.lock body{overflow:hidden}
 body{background:transparent}
 #app .V3>.wash{display:none}
 html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0) 110px),radial-gradient(150% 55% at 50% 0%,color-mix(in srgb,var(--mood) 30%,transparent),transparent 78%),linear-gradient(180deg,var(--sb) 0%,#120B11 45%),#120B11;background-attachment:fixed}
+.hab.dragging .tile{transition:transform .18s cubic-bezier(.2,.8,.2,1)}.hab .tile.lift{transition:none;position:relative;z-index:3;box-shadow:0 14px 30px rgba(0,0,0,.5)}.hab .tile{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.hab .tile{touch-action:none}
