@@ -6,7 +6,7 @@ import * as N from './nudge.js';
 import { openChat } from './chat.js';
 import { digest, aliases, todayKey, dayNow, insights, tidy } from './brain.js';
 import { openWorks } from './works.js';
-import { cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, scheduleText } from './habit.js';
+import { cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, scheduleText, iconPath } from './habit.js';
 import { CLOUD } from './config.js';
 import * as B from './backup.js';
 
@@ -91,7 +91,8 @@ const HEART = '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3
 const iconOf = h => {
   const k = h.icon || ICON_WORDS.find(([re]) => re.test(h.name))?.[1];
   if (k === 'heart') return svg(HEART);
-  if (k && ICONS[k]) return svg(ICONS[k]);
+  if (h.icon && ICONS[h.icon]) return svg(ICONS[h.icon]);
+  const d = iconPath(h.name); if (d) return svg(d);
   return `<span class="ini">${esc([...h.name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
 };
 const chk = (s = 14, c = '#10251C') => `<svg width="${s}" height="${s}" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

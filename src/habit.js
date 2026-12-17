@@ -62,11 +62,39 @@ export function cardHtml(h, S, today, { icon }) {
 const CAL = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`;
 const BACK = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`;
 export const flexLine = (on, n) => on ? `<b>Flexible</b> · ${n} days a week` : 'Flexible days';
+// More icons for common habit words (Solo only; face.js's list is generated from the Marco app). Checked first.
+const MORE = {
+  smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/>',
+  phoneoff: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/><path d="M3 3l18 18"/>',
+  apple: '<path d="M12 6.5c0-1.4 1-3.5 3-3.5"/><path d="M12 6.5C10.5 5 8 5 6.5 6.5 4 9 5 15 8 18.5c1.3 1.5 2.7 1.5 4 .5 1.3 1 2.7 1 4-.5 3-3.5 4-9.5 1.5-12C16 5 13.5 5 12 6.5z"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  laptop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  wallet: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M16 15h2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  pulse: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  sparkle: '<path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9z"/>',
+  broom: '<path d="m13 11 9-9"/><path d="M14.6 12.6c.8.8.9 2.1.2 3L10 22l-8-8 6.4-4.8c.9-.7 2.2-.6 3 .2Z"/><path d="m6.8 10.4 6.8 6.8"/>',
+};
+const MORE_WORDS = [[/feel|mood|happy|check.?in/i, 'smile'], [/screen|phone|scroll|social|tiktok|insta|youtube|\btv\b/i, 'phoneoff'],
+  [/alcohol|beer|wine|booze|smok|vape|sugar|junk|soda|caffeine/i, 'ban'], [/\beat|food|meal|cook|veg|fruit|protein|breakfast|lunch|dinner|snack/i, 'apple'],
+  [/journal|write|writing|diary/i, 'pen'], [/call|text|family|friend|mom|dad|parents/i, 'chat'], [/\bwork\b|code|focus|deep|email|inbox/i, 'laptop'],
+  [/music|guitar|piano|sing|practi[cs]e/i, 'music'], [/money|budget|save|saving|spend/i, 'wallet'], [/outside|sunlight|daylight|\bsun\b/i, 'sun'], [/^move|cardio|sport|active|\bmove\b/i, 'pulse'],
+  [/floss|teeth|brush|skin|shower|bath|self.?care/i, 'sparkle'],
+  [/clean|tidy|dishes|laundry|chores?/i, 'broom']];
+const SVG = (d, col) => `<svg viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+// The best icon path for a habit name, or '' for none.
+export function iconPath(name) {
+  const n = String(name || ''), m = MORE_WORDS.find(([re]) => re.test(n))?.[1];
+  if (m) return MORE[m];
+  const k = ICON_WORDS.find(([re]) => re.test(n))?.[1]; return k ? ICONS[k] : '';
+}
 export function formIcon(name) {
-  const n = (name || '').trim(), k = ICON_WORDS.find(([re]) => re.test(n))?.[1];
-  if (!n) return `<svg viewBox="0 0 24 24" fill="none" stroke="#F6EEF3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS.sprout}</svg>`;
-  if (!k) return `<span class="ini">${esc([...n][0].toUpperCase())}</span>`;
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
+  const n = (name || '').trim(), d = iconPath(n);
+  if (!n) return SVG(ICONS.sprout, '#F6EEF3');
+  return d ? SVG(d, 'rgba(246,238,243,.85)') : `<span class="ini">${esc([...n][0].toUpperCase())}</span>`;
 }
 export function formHtml(h) {
   const edit = !!h, name = h?.name ?? '', days = h?.days || 0x7F, weekly = (h?.goal ?? 0) > 0, n = weekly ? h.goal : 3;
