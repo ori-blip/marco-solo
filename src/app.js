@@ -6,6 +6,7 @@ import * as N from './nudge.js';
 import { openChat } from './chat.js';
 import { digest, aliases, todayKey, dayNow, insights, tidy } from './brain.js';
 import { openWorks } from './works.js';
+import { cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, scheduleText } from './habit.js';
 import { CLOUD } from './config.js';
 import * as B from './backup.js';
 
@@ -37,15 +38,18 @@ const day = (k = todayKey()) => (S.days[k] ??= { done: {}, skip: [] });
 // Clock minutes; midnight to 4 AM still belongs to the evening before (so 1 AM = 1500).
 const mins = () => { const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); return m < 240 ? m + 1440 : m; };
 const isDone = (h, D = day()) => h.check ? D.day != null : !!D.done[h.id];
+// How often, as in the Marco app: set days (h.days, bit 0 = Sunday) or N a week (h.goal); paused = off.
+const dueToday = h => h.check || (!h.paused && (h.goal ? weekCount(h) < h.goal : onDay(h, dayNow().getDay())));
+const live = () => S.habits.filter(h => isDone(h) || dueToday(h));      // today's habits: due, or done anyway
 const doneN = () => S.habits.filter(h => isDone(h)).length;
 // Marco's 6 moods (same faces and colours as the Marco gadget). Solo habits have no deadlines,
 // so the clock stands in for "late": waiting after noon, restless at 6 PM, grumpy at 9 PM if habits are still open.
 // Heartbroken only when you come back after 2+ days away, until your first tap. Done = proud.
 let missed = false;                                      // set at start when you were away 2+ days
 function mood() {
-  if (doneN() === S.habits.length) return 5;
+  if (doneN() >= live().length) return 5;
   if (missed) return 4;
-  const open = S.habits.some(h => !h.check && !isDone(h)), m = mins();
+  const open = live().some(h => !h.check && !isDone(h)), m = mins();
   if (!open) return 0;
   return m >= 21 * 60 ? 3 : m >= 18 * 60 ? 2 : m >= 12 * 60 ? 1 : 0;
 }
@@ -92,6 +96,7 @@ const iconOf = h => {
 };
 const chk = (s = 14, c = '#10251C') => `<svg width="${s}" height="${s}" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
+const DUO = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M17.5 14.2A5 5 0 0 1 21.5 19"/></svg>`;
 const SPARK = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M19 17v4M17 19h4"/></svg>`;
 const ASKBAR = `<div class="askbar" data-act="chat" role="button">Ask Marco anything…<span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span></div>`;
 const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
@@ -105,7 +110,7 @@ let boopM = null, boopT;                                 // tap Marco: his happy
 let fx = null;                                           // one-shot hop + burst on the next render
 function face() {
   const f = fx; fx = null;
-  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(mood(), S.habits.length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div></div>`;
+  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst() : ''}<div class="mbox">${marco(mood(), live().length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div></div>`;
 }
 function burst() {
   let s = '<div class="burst" aria-hidden="true">';
@@ -118,7 +123,7 @@ function burst() {
 
 // ---------- the one screen ----------
 function home() {
-  const q = queue(), now = q[0], n = doneN(), tot = S.habits.length, D = day(), ann = announcing();
+  const q = queue(), now = q[0], n = doneN(), tot = live().length, D = day(), ann = announcing();
   let title, sub, l2 = '', acts = ASKBAR;
   if (now) {
     if (now.type === 'gut') { const [e, w] = ASK.day.o[D.day - 1]; title = `${w} day. Gut part of it?`; sub = `<span class="chip">${e} ${w}, saved</span> · 1 more tap`; }
@@ -130,14 +135,16 @@ function home() {
   } else if (n === tot) {
     title = 'All done'; sub = `<b>${n} of ${tot}</b> · Marco sleeps happy`;
   } else {
-    const h = S.habits.find(x => !x.check && !isDone(x));
+    const h = live().find(x => !x.check && !isDone(x));
     title = h ? esc(say(h, spicy(), todayKey())) : 'Almost there';
-    sub = S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap a habit when it’s done</b>';
+    sub = S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap the circle when it’s done</b>';
   }
   const tiles = S.habits.map(h => {
     const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
-    return `<div class="tile${ok ? ' ok' : ''}" data-act="habit" data-id="${h.id}" role="button">
-      <div class="ring">${ok ? chk() : iconOf(h)}</div><b>${esc(h.name)}</b><span><em>${weekCount(h)}</em> this week</span></div>`;
+    const rest = !ok && !dueToday(h), wc = weekCount(h);
+    const line = h.paused ? 'Paused' : h.goal ? `<em>${wc}</em>/${h.goal} this week` : rest ? 'Rest day' : `<em>${wc}</em> this week`;
+    return `<div class="tile${ok ? ' ok' : ''}${rest ? ' rest' : ''}" data-act="habit" data-id="${h.id}" role="button">
+      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${esc(h.name)}</b><span>${line}</span></div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
   // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
@@ -146,7 +153,7 @@ function home() {
   // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
   // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
-    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
+    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib" data-act="friends" role="button" aria-label="Friends">${DUO}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face()}
     ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2${l2}">${sub}</div>
     <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
@@ -189,13 +196,22 @@ function feelSheet() { const D = day();
 // Step 2 in the Feel card, right after a Rough or Meh answer (Ori, 2026-12-17).
 const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
   sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
-// Tap a ticked habit: its card, with Undo (no accidental un-ticks) and what it does for you.
-function habitCard(h) {
-  const x = getI().habits.find(i => i.id === h.id);
-  const what = x?.helps.length ? `<div class="hc-helps">Helps: ${x.helps.join(', ')}</div>` : x?.hurts.length ? `<div class="hc-helps no">Linked to ${x.hurts.join(', ')}</div>` : '';
-  sheet(`<h3>${esc(h.name)}</h3><div class="soft hc-sub">✓ Done today · ${weekCount(h)} this week</div>${what}
-    <div class="acts"><div class="lt hc-undo" data-act="undo" data-id="${h.id}" role="button">↺ Undo</div></div><div class="lnk lav" data-act="ww" role="button">See what’s working ›</div>`);
+// Full pages and the habit card, as in the Marco app (habit.js). One layer; Back steps through it.
+let pg = null; const pgBack = [];
+function page(html, cls = 'pg', push = true) {
+  if (!pg) { pg = document.createElement('div'); document.body.appendChild(pg); history.pushState({ pg: 1 }, ''); }
+  else if (push) { pgBack.push([pg.innerHTML, pg.className]); history.pushState({ pg: 1 }, ''); }
+  pg.className = cls; pg.innerHTML = html; fitPage();
 }
+const closePage = (all = false) => { if (pg) history.go(all ? -(pgBack.length + 1) : -1); };
+addEventListener('popstate', () => {
+  if (!pg) return;
+  if (pgBack.length && history.state?.pg) { const [h, c] = pgBack.pop(); pg.innerHTML = h; pg.className = c; fitPage(); return; }
+  pgBack.length = 0; pg.remove(); pg = null; render();
+});
+const openCard = h => page(cardHtml(h, S, dayNow(), {}), 'ov');
+const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
+let buddyAt = 0;
 // What's working: proven links from brain.js, worked out once per day (or when habits change).
 let I = null, Ik = '';
 function getI() { const k = `${todayKey()}|${Object.keys(S.days).length}|${S.habits.map(h => h.id + h.name).join()}`; if (k !== Ik) { I = insights(S); Ik = k; } return I; }
@@ -231,9 +247,8 @@ function settings() {
       ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
       : '<span class="soft">Coming soon</span>'}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
     ${cloud && S.nudge.on ? `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label><label><span>💪</span>Habit reminder${timeSel('mid', 660, 900)}</label><label><span>🌙</span>How was today?${timeSel('eve', 1080, 1290)}</label></div>` : ''}
-    <div class="set" data-act="friends" role="button"><b>Friends</b><span class="go">Coming soon</span></div>
+    
     <div class="set" data-act="backup" role="button"><b>Backup<i class="sub soft">${backedUp()}</i></b><span class="go">Your code</span></div>
-    <div class="set col"><b>Your habits</b>${S.habits.map(h => `<div class="hrow"><span>${esc(h.name)}</span>${h.check ? '<i class="soft">Evening check-in</i>' : S.habits.length > 1 ? `<a data-act="rm" data-id="${h.id}" role="button">Remove</a>` : ''}</div>`).join('')}</div>
     <div class="lnk" data-act="close" role="button">Close</div>`);
 }
 const backedUp = () => { const t = B.lastBackup(); if (!t) return 'Not yet'; const m = Math.round((Date.now() - t) / 6e4);
@@ -336,14 +351,14 @@ function doneHabit(h) {
   missed = false;
   const before = doneN(), D = day();
   D.done[h.id] = 1; D.skip = D.skip.filter(i => i !== h.id);
-  const all = doneN() === S.habits.length;
+  const all = doneN() >= live().length;
   fx = { seg: before, close: all }; buzz();
   toast(line(all ? 'all' : 'done', spicy()));
 }
 function answer(k, v) {
   const D = day(), before = doneN();
   D[k] = v; D.skip = D.skip.filter(i => i !== k);
-  if (k === 'day') { D.dayAt = Date.now(); fx = { seg: before, close: doneN() === S.habits.length }; buzz(); if (v < 3) return; }
+  if (k === 'day') { D.dayAt = Date.now(); fx = { seg: before, close: doneN() >= live().length }; buzz(); if (v < 3) return; }
   toast(k === 'gut' ? line('gut', spicy()) : line(k, spicy(), v - 1));
 }
 
@@ -469,18 +484,45 @@ function act(a, el) {
       break;
     }
     case 'gutskip': D.skip = [...D.skip.filter(i => i !== 'gut'), 'gut']; closeSheet(); break;
-    case 'habit':
+    case 'habit':                                        // the tile: its card (Mark done / Undo, Edit)
       if (!h) return;
       if (h.check) { feelSheet(); return; }
-      if (D.done[h.id]) { habitCard(h); return; }
+      openCard(h); return;
+    case 'tick':                                         // the circle: done in one tap
+      if (!h) return;
+      if (h.check) { feelSheet(); return; }
+      if (D.done[h.id]) { openCard(h); return; }
       doneHabit(h); S.tapped = true;
       break;
-    case 'undo': if (h && D.done[h.id]) { delete D.done[h.id]; closeSheet(); toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
+    case 'cdone': if (h && !D.done[h.id]) { doneHabit(h); S.tapped = true; save(); closePage(); } return;
+    case 'cclose': case 'pgback': closePage(); return;
+    case 'hedit': if (h) page(formHtml(h)); return;
+    case 'hflex': { const f = el.closest('form'), on = !f.classList.contains('weekly'); f.classList.toggle('weekly', on); el.setAttribute('aria-checked', on);
+      el.querySelector('.tg').classList.toggle('on', on); document.getElementById('flexTx').innerHTML = flexLine(on, +document.getElementById('goal').value); return; }
+    case 'hstep': { const g = document.getElementById('goal'), n = Math.min(6, Math.max(1, +g.value + +el.dataset.v)); g.value = n;
+      document.getElementById('wkTx').textContent = `${n}× a week`; document.getElementById('flexTx').innerHTML = flexLine(true, n); return; }
+    case 'hsave': {
+      const f = el.closest('form'), v = document.getElementById('n').value.trim(); if (!v) return document.getElementById('n').focus();
+      let x = S.habits.find(y => y.id === f.dataset.id);
+      if (!x) { if (S.habits.length >= 6) return; x = { id: uid(), sub: 'Habit' }; S.habits.push(x); }
+      x.name = v; delete x.icon; delete x.days; delete x.goal;
+      if (f.classList.contains('weekly')) x.goal = +document.getElementById('goal').value;
+      else { const bits = [...f.querySelectorAll('.dz input')].reduce((a, i) => a | (i.checked ? 1 << +i.id.slice(1) : 0), 0); if (bits && bits !== 0x7F) x.days = bits; }
+      save(); closePage(true); return;
+    }
+    case 'hpause': if (h) { h.paused = !h.paused; save(); toast(h.paused ? 'Paused' : 'Back on'); closePage(true); } return;
+    case 'hdel':
+      if (!h) return;
+      if (S.habits.length <= 1) return void toast('Keep at least one habit');
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tap again to delete'; return; }
+      S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);
+      S.habits = S.habits.filter(y => y.id !== h.id); save(); closePage(true); return;
+    case 'undo': if (h && D.done[h.id]) { delete D.done[h.id]; closeSheet(); if (pg) { save(); closePage(); } toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
     case 'ww': showWorks(); return;
     case 'boop': {                                        // tap Marco: happy face in his own colour + one smooth squish.
       const w = document.querySelector('.mw'), box = w?.querySelector('.mbox');    // Only the face changes (no full redraw).
       if (!box) return;
-      const draw = joy => { box.innerHTML = marco(mood(), S.habits.length, doneN(), { joy }); };
+      const draw = joy => { box.innerHTML = marco(mood(), live().length, doneN(), { joy }); };
       boopM = 1; buzz(); clearTimeout(boopT); draw(true);
       w.classList.remove('boop', 'hop'); void w.offsetWidth; w.classList.add('boop');
       boopT = setTimeout(() => { boopM = null; w.classList.remove('boop'); if (box.isConnected) draw(false); }, 1100);
@@ -496,7 +538,7 @@ function act(a, el) {
     case 'log': logSheet(); return;
     case 'ask': askSheet(el.dataset.k); return;
     case 'addtodo': nameSheet('todo'); return;
-    case 'addhabit': nameSheet('habit'); return;
+    case 'addhabit': afterSheet(() => page(formHtml())); return;
     case 'save': {
       const v = document.getElementById('nm')?.value.trim(); if (!v) return;
       if (el.dataset.k === 'todo') { const x = { id: uid(), name: v, done: false }; el.dataset.first ? S.todos.unshift(x) : S.todos.push(x); }
@@ -506,11 +548,10 @@ function act(a, el) {
     }
     case 'menu': settings(); return;
     case 'chat': openChat({ S, key: CLOUD.key, face: () => marco(mood(), 0, 0), digest: () => digest(S), aliases: () => aliases(S), today: () => todayKey(), apply: chatAct, save: () => { save(); }, onClose: () => render(), refresh: () => render() }); return;
-    // Friends: coming soon (Ori 2026-12-17: Eytan may build it; spec = the Buddy slides in app/src/ui.js)
-    case 'friends': sheet(`<h3>Friends</h3><div class="soon">
-      <div><span>🤝</span>Do a habit with a friend</div><div><span>🏁</span>Race each other all week</div>
-      <div><span>☕</span>Loser buys coffee</div><div><span>😏</span>Marco keeps score</div></div>
-      <div class="pri off">Coming soon</div><div class="lnk" data-act="close" role="button">Close</div>`); return;
+    // Friends: the Buddy "Coming soon" slides from the Marco app (Ori 2026-12-17). "I want this" saves the interest.
+    case 'friends': buddyAt = 0; page(buddyHtml(0), 'pg'); return;
+    case 'bnext': buddyAt = Math.min(BUDDY_N - 1, buddyAt + 1); page(buddyHtml(buddyAt), 'pg', false); return;
+    case 'bwant': S.friendsWant = S.friendsWant || new Date().toISOString(); save(); page(buddyHtml(0, true), 'pg', false); return;
     case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
     case 'nudge': nudge(el.dataset.v === '1'); return;
     case 'rm':
@@ -550,7 +591,7 @@ async function inbox() {
 
 // ---------- start ----------
 const app = document.getElementById('app');
-function render() { app.innerHTML = home(); fit(); fitTodos(); }
+function render() { app.innerHTML = home(); fit(); fitTodos(); fitTiles(); }
 // Not enough room for every to-do row: drop the last ones and count them in "N more" on the last row left.
 function fitTodos() {
   const z = app.querySelector('.tz'); if (!z) return;
@@ -563,6 +604,13 @@ function fitTodos() {
     z.className = `tz n${left.length}`;
   }
 }
+// Habit names stay one line: shrink each name until it fits (never below 11px), no "…" (Ori, 2026-12-17).
+function shrink(el, min = 9) {                          // one line, always: smaller letters until it fits
+  el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize);
+  while (el.scrollWidth > el.clientWidth + 1 && f > min) el.style.fontSize = (f -= .5) + 'px';
+}
+function fitTiles() { app.querySelectorAll('.tile b').forEach(b => shrink(b)); }
+const fitPage = () => { if (!pg) return; pg.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = pg.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 function fit() {
   const h = app.querySelector('.V3 h2'); if (!h) return;
@@ -572,8 +620,10 @@ function fit() {
 }
 
 document.addEventListener('click', e => { if (Date.now() - held < 400) return; const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); act(el.dataset.act, el); } });
-document.addEventListener('submit', e => { if (!e.target.dataset.form) return; e.preventDefault();
-  if (e.target.dataset.form === 'restore') return void restore(document.getElementById('bkc').value); act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
+document.addEventListener('submit', e => { if (e.target.id === 'habit') { e.preventDefault(); return void act('hsave', e.target.querySelector('[data-act=hsave]')); } if (!e.target.dataset.form) return; e.preventDefault();
+  if (e.target.dataset.form === 'restore') return void restore(document.getElementById('bkc').value);
+  act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
+document.addEventListener('input', e => { if (e.target.id !== 'n') return; const i = document.getElementById('ico'); if (i) { i.innerHTML = formIcon(e.target.value); i.classList.toggle('empty', !e.target.value.trim()); } shrink(e.target, 18); });
 document.addEventListener('change', e => { const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); } });
 document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 // Small phones: home and the cards shrink evenly (solo.css --z) instead of squeezing (Ori, 2026-12-17). Designed for 360 x 660 and up.

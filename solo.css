@@ -197,3 +197,14 @@ body{max-width:430px;margin:0 auto}
 .pick3[aria-pressed=true]{background:rgba(127,221,184,.16);box-shadow:inset 0 0 0 1.5px #7FDDB8;color:#7FDDB8}
 .logs>:last-child:nth-child(odd){grid-column:1/-1}
 .flab{font-size:14px;margin:2px 2px -4px}.feel2{display:flex;flex-direction:column;gap:10px}
+.tile.rest{opacity:.5}
+.tile b{white-space:nowrap;overflow:hidden;text-overflow:clip}
+/* Marco app screens in Solo (habit.js): full page layer + card overlay */
+.pg{position:fixed;inset:0;z-index:60;background:#120B11;padding:0 16px;overflow:hidden;animation:fade .18s}
+.pg .bd{z-index:auto}
+.ov{position:fixed;inset:0;z-index:60}
+.se .wk{position:static;inset:auto;z-index:auto;padding:0;background:none;transform:none;opacity:1;transition:none;color:#F6EEF3;text-align:center}
+.se.weekly .wk{display:flex}
+.tile .ring{cursor:pointer}
+.open2 h4{white-space:nowrap;overflow:hidden}
+.top .frd + .ib{margin-right:8px}
