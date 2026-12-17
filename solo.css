@@ -200,7 +200,17 @@ body{max-width:430px;margin:0 auto}
 .tile.rest{opacity:.5}
 .tile b{white-space:nowrap;overflow:hidden;text-overflow:clip}
 /* Marco app screens in Solo (habit.js): full page layer + card overlay */
-.pg{position:fixed;inset:0;z-index:60;background:#120B11;padding:0 16px;overflow:hidden;animation:fade .18s}
+.pg{position:fixed;inset:0;z-index:60;background:#120B11;padding:0 16px;overflow:hidden}
+/* Layers: in once, out at once; transform + opacity only (Bowerbird) */
+.pg.in{animation:pgIn .22s cubic-bezier(.2,.8,.2,1)}
+.pg.out{animation:pgOut .2s ease-in forwards;pointer-events:none}
+@keyframes pgIn{from{transform:translateX(28%);opacity:0}}
+@keyframes pgOut{to{transform:translateX(28%);opacity:0}}
+.ov.out{pointer-events:none}
+html.lock,html.lock body{overflow:hidden}
+:where(button,[role=button],label){touch-action:manipulation}
+.se .dz label{transition:none}
+:where(.tile,.btn2,.go,.ib,.stp,.se .dz label,.pick3):active{transform:scale(.96)}
 .pg .bd{z-index:auto}
 .ov{position:fixed;inset:0;z-index:60}
 .se .wk{position:static;inset:auto;z-index:auto;padding:0;background:none;transform:none;opacity:1;transition:none;color:#F6EEF3;text-align:center}
@@ -209,7 +219,7 @@ body{max-width:430px;margin:0 auto}
 .open2 h4{white-space:nowrap;overflow:hidden}
 .top .frd + .ib{margin-right:8px}
 .V3 h2.swap{animation:lineIn .38s cubic-bezier(.2,.8,.2,1)}
-@keyframes lineIn{from{opacity:0;transform:translateY(6px);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+@keyframes lineIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.V3 h2.swap{animation:none}}
 /* Mood colour edge to edge (Ori, 2026-12-17): the same glow as before, painted on the page itself, not inside the padded app */
 body{background:transparent}

@@ -198,17 +198,28 @@ function feelSheet() { const D = day();
 const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
   sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
 // Full pages and the habit card, as in the Marco app (habit.js). One layer; Back steps through it.
-let pg = null; const pgBack = [];
+// Bowerbird's rules (2026-12-17): each page or card is its own layer with its own history step; home stays in the
+// DOM underneath and is never redrawn on Back (only if something changed); a layer animates in once, and out at once.
+const layers = []; let pg = null, homeKey = '';
 function page(html, cls = 'pg', push = true) {
-  if (!pg) { pg = document.createElement('div'); document.body.appendChild(pg); history.pushState({ pg: 1 }, ''); }
-  else if (push) { pgBack.push([pg.innerHTML, pg.className]); history.pushState({ pg: 1 }, ''); }
-  pg.className = cls; pg.innerHTML = html; fitPage();
+  if (!push && pg) { pg.innerHTML = html; fitPage(); return; }
+  if (!layers.length) homeKey = JSON.stringify(S);
+  const el = document.createElement('div'); el.className = cls + ' in'; el.innerHTML = html;
+  document.body.appendChild(el); layers.push(el); pg = el; fitPage();
+  history.pushState({ pg: layers.length }, '');
+  document.documentElement.classList.add('lock');
 }
-const closePage = (all = false) => { if (pg) history.go(all ? -(pgBack.length + 1) : -1); };
+const closePage = (all = false) => { if (layers.length) history.go(all ? -layers.length : -1); };
+function dropLayer(el) {
+  el.classList.remove('in'); el.classList.add('out');
+  setTimeout(() => el.remove(), 200);
+}
 addEventListener('popstate', () => {
-  if (!pg) return;
-  if (pgBack.length && history.state?.pg) { const [h, c] = pgBack.pop(); pg.innerHTML = h; pg.className = c; fitPage(); return; }
-  pgBack.length = 0; pg.remove(); pg = null; render();
+  if (!layers.length) return;
+  const keep = Math.min(history.state?.pg || 0, layers.length);
+  while (layers.length > keep) dropLayer(layers.pop());
+  pg = layers[layers.length - 1] || null;
+  if (!pg) { document.documentElement.classList.remove('lock'); if (JSON.stringify(S) !== homeKey) render(); }
 });
 const openCard = h => page(cardHtml(h, S, dayNow(), {}), 'ov');
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
