@@ -170,8 +170,8 @@ const shBack = []; let shSkip = 0;
 const titleOf = s => (s.match(/<h3>(.*?)<\/h3>/) || [])[1];
 function sheet(html) {
   const o = document.getElementById('sheet'), sh = o.querySelector('.sh');
-  if (o.hidden) { shBack.length = 0; history.pushState({ sheet: 1 }, ''); }
-  else if (titleOf(sh.innerHTML) !== titleOf(html)) { shBack.push(sh.innerHTML); history.pushState({ sheet: 1 }, ''); }
+  if (o.hidden) { shBack.length = 0; history.pushState({ sheet: 1, pg: layers.length }, ''); }
+  else if (titleOf(sh.innerHTML) !== titleOf(html)) { shBack.push(sh.innerHTML); history.pushState({ sheet: 1, pg: layers.length }, ''); }
   sh.innerHTML = html; o.hidden = false;
 }
 const closeSheet = () => {
@@ -209,18 +209,35 @@ function page(html, cls = 'pg', push = true) {
   history.pushState({ pg: layers.length }, '');
   document.documentElement.classList.add('lock');
 }
-const closePage = (all = false) => { if (layers.length) history.go(all ? -layers.length : -1); };
+// One close at a time: a second tap (Save twice, Back + X) does nothing until the first close lands, so nothing runs
+// twice and we never step back out of the app. If the browser drops the Back step, the layers close anyway.
+// Closing starts on the tap itself: the layers leave at once, then ONE history.go(-n) catches history up (Bowerbird).
+// While that step is in flight, extra taps are ignored (no double Save/Delete, never stepping out of the app).
+let closing = false, closeT;
+function closePage(all = false) {
+  if (!layers.length || closing) return;
+  const n = all ? layers.length : 1;
+  settle(layers.length - n); closing = true;
+  history.go(-n);
+  clearTimeout(closeT); closeT = setTimeout(() => { closing = false; }, 500);   // if the step never arrives, unlock anyway
+}
 function dropLayer(el) {
   el.classList.remove('in'); el.classList.add('out');
   setTimeout(() => el.remove(), 200);
 }
-addEventListener('popstate', () => {
-  if (!layers.length) return;
-  const keep = Math.min(history.state?.pg || 0, layers.length);
+function settle(keep) {
   while (layers.length > keep) dropLayer(layers.pop());
   pg = layers[layers.length - 1] || null;
   if (!pg) { document.documentElement.classList.remove('lock'); if (JSON.stringify(S) !== homeKey) render(); }
+}
+// Every history step carries the page depth under it ({pg: n}), so Back from a sheet or chat never drops the pages below.
+addEventListener('popstate', () => {
+  if (closing) { closing = false; clearTimeout(closeT); return; }          // our own step: the layers already match
+  if (layers.length) settle(Math.min(history.state?.pg ?? 0, layers.length));
 });
+window.soloDepth = () => layers.length;
+// Restored by Android at an old depth with nothing open: start clean, so the first Back isn't a dead press.
+if (history.state && (history.state.pg || history.state.sheet || history.state.chat || history.state.works)) history.replaceState(null, '');
 const openCard = h => page(cardHtml(h, S, dayNow(), {}), 'ov');
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
 let buddyAt = 0;
@@ -472,6 +489,7 @@ function whichDay(d, from) {
 }
 
 function act(a, el) {
+  if (closing) return;                                   // a page is closing: ignore the extra tap
   const id = el.dataset.id, D = day();
   const h = S.habits.find(x => x.id === id), t = S.todos.find(x => x.id === id);
   switch (a) {
@@ -529,7 +547,7 @@ function act(a, el) {
       if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tap again to delete'; return; }
       S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);
       S.habits = S.habits.filter(y => y.id !== h.id); save(); closePage(true); return;
-    case 'undo': if (h && D.done[h.id]) { delete D.done[h.id]; closeSheet(); if (pg) { save(); closePage(); } toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
+    case 'undo': if (h && D.done[h.id]) { delete D.done[h.id]; if (pg) { save(); closePage(); } else closeSheet(); toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
     case 'ww': showWorks(); return;
     case 'boop': {                                        // tap Marco: happy face in his own colour + one smooth squish.
       const w = document.querySelector('.mw'), box = w?.querySelector('.mbox');    // Only the face changes (no full redraw).

@@ -30,7 +30,7 @@ export function openChat(ctx) {
     <form class="ch-in"><label class="ch-cam" aria-label="Add a photo">${CAM}<input type="file" accept="image/*" hidden></label><input class="ch-tx" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Tell Marco anything…"><button type="submit" aria-label="Send">${SEND}</button></form>`;
   document.body.appendChild(el); C.el = el;
   requestAnimationFrame(() => el.classList.add('on'));
-  history.pushState({ chat: 1 }, '');
+  history.pushState({ chat: 1, pg: window.soloDepth?.() || 0 }, '');
   el.querySelector('.ch-bk').onclick = () => history.back();
   // One-tap suggestion: Marco offers a habit, one tap adds it (Ori, 2026-12-17). Nothing is added without the tap.
   el.querySelector('.ch-ms').onclick = e => {
@@ -65,7 +65,7 @@ export function openChat(ctx) {
   draw();
 }
 
-addEventListener('popstate', () => { if (C?.el?.isConnected) close(); });
+addEventListener('popstate', () => { if (C?.el?.isConnected && !history.state?.chat) close(); });   // only when Back goes below the chat
 function close() {
   const el = C.el; C.open = false; el.classList.remove('on');
   el.remove();                                                  // gone at once, so tapping Marco again works

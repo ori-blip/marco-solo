@@ -42,11 +42,11 @@ export function openWorks({ I, icon, onClose }) {
     <div class="wk-foot">${foot}</div>`;
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
-  history.pushState({ works: 1 }, '');
+  history.pushState({ works: 1, pg: window.soloDepth?.() || 0 }, '');
   el.querySelector('.wk-bk').onclick = () => history.back();
   el._done = onClose;
 }
 addEventListener('popstate', () => {
-  if (!el?.isConnected) return;
+  if (!el?.isConnected || history.state?.works) return;                 // only when Back goes below this page
   const e = el; el = null; e.classList.remove('on'); setTimeout(() => e.remove(), 220); e._done?.();
 });
