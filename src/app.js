@@ -592,7 +592,14 @@ async function inbox() {
 
 // ---------- start ----------
 const app = document.getElementById('app');
-function render() { app.innerHTML = home(); fit(); fitTodos(); fitTiles(); }
+// Marco's line fades in when its words change (a toast and back), instead of jumping (Ori, 2026-12-17).
+let lastLine = null;
+function render() {
+  app.innerHTML = home(); fit(); fitTodos(); fitTiles();
+  const h = app.querySelector('.V3 h2'), t = h?.textContent;
+  if (h && lastLine != null && t !== lastLine) h.classList.add('swap');
+  lastLine = t ?? null;
+}
 // Not enough room for every to-do row: drop the last ones and count them in "N more" on the last row left.
 function fitTodos() {
   const z = app.querySelector('.tz'); if (!z) return;
