@@ -592,10 +592,19 @@ async function inbox() {
 
 // ---------- start ----------
 const app = document.getElementById('app');
+// Mood colour (Ori, 2026-12-17): the Marco app's tint (mood 24% into the base at the top, a soft glow behind Marco),
+// painted on the whole page so it reaches both edges, and fading to near-black at the very top so it melts into a dark status bar.
+function washAt(m) {
+  const A = /^#[0-9a-f]{6}$/i.test(m) ? [1, 3, 5].map(i => parseInt(m.slice(i, i + 2), 16)) : null, B = [18, 11, 17]; if (!A) return;
+  const r = document.documentElement.style; r.setProperty('--mood', m);
+  r.setProperty('--sb', '#' + A.map((v, i) => Math.round(v * .24 + B[i] * .76).toString(16).padStart(2, '0')).join(''));
+}
 // Marco's line fades in when its words change (a toast and back), instead of jumping (Ori, 2026-12-17).
 let lastLine = null;
 function render() {
   app.innerHTML = home(); fit(); fitTodos(); fitTiles();
+  const w = app.querySelector('.wash'), r = document.documentElement.style;   // the mood colour fills the whole screen (behind the page)
+  if (w) washAt(w.style.getPropertyValue('--mood').trim());
   const h = app.querySelector('.V3 h2'), t = h?.textContent;
   if (h && lastLine != null && t !== lastLine) h.classList.add('swap');
   lastLine = t ?? null;
