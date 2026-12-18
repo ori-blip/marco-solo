@@ -230,3 +230,5 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 /* Forgot yesterday (Ori, 2026-12-18): yesterday's dot has a soft ring; tapped, it turns lavender and the button confirms. */
 .cal2 i.missed{background:rgba(246,238,243,.10)}
 .cal2 i.yd.sel{box-shadow:0 0 0 2px #221922,0 0 0 4px #C9B6FF}
+/* Marco's big line: room under it so letter tails (g, y, p) are never clipped (Ori, 2026-12-18), same height as before. */
+.V3 h2{padding-bottom:.16em;margin-bottom:-.16em}
