@@ -6,18 +6,23 @@ const L = {
   // Title in Marco's big line when a habit is up next. {n} = the habit's name.
   say: {
     // Titles stay one line (about 20 letters). The longer jokes live in toasts and nudges.
-    move: { spicy: ['Wanna move? 10 min', 'Gym? Gym. GYM.', 'Push-up? Your turn.', 'Legs. Now. Please.'],
+    // Funny AND clear which habit it is (Ori, 2026-12-18: "jokey but super funny").
+    move: { spicy: ['I have no legs. You do.', 'I’m a ball. Your excuse?', 'Gym? Gym. GYM.', 'Your couch needs a break.', 'Move. I’ll hold your phone.'],
             nice: ['Wanna move? 10 min', 'A little movement?', '10 easy minutes?'] },
-    off: { spicy: ['Phone down soon', 'Doomscroll tomorrow', 'I’m yawning. Hint.'],
+    off: { spicy: ['The memes will keep.', 'Phone down. I’m yawning.', 'Your phone is tired too.', 'Doomscroll? Tomorrow.'],
            nice: ['Phone down soon?', 'Time to wind down'] },
-    any: { spicy: ['{n}? Just a bit', '{n}. You want to.', '{n}. No excuses.'],
+    read: { spicy: ['Pages won’t turn themselves.', 'Book > phone. Prove it.', 'Read. Sound smart later.'],
+            nice: ['A few pages?', 'Story time?', 'Time to read?'] },
+    water: { spicy: ['Hydrate or I cry.', 'Be a plant. Drink water.', 'Water. It’s free.'],
+             nice: ['A glass of water?', 'Sip time?'] },
+    any: { spicy: ['{n}. I’m watching.', '{n}? Do it for me.', '{n}. Do it. I dare you.'],
            nice: ['{n}? Just a bit', 'Time for {n}', '{n}, when ready'] },
   },
-  done: { spicy: ['LET’S GOOOOOO', 'Effort? From you? Love it.', 'Okay, show-off. Nice one.', 'Suspiciously productive. Nice.', 'Superhero phase loading…'],
+  done: { spicy: ['LET’S GOOOOOO', 'Who even ARE you?', 'Okay, show-off. Nice one.', 'Suspiciously productive. Nice.', 'I’m telling everyone.', 'Achievement unlocked: effort.'],
           nice: ['Yes! Nice one', 'Marco is so happy', 'Proud of you'] },
-  all: { spicy: ['Clean sweep. Unbearable.', 'Perfect day. Framing it.'],
+  all: { spicy: ['Clean sweep. Unbearable.', 'Perfect day. Framing it.', 'Nothing left. I’m bored.', 'Legend behaviour.'],
          nice: ['All done. Perfect day.', 'All done. Rest easy.'] },
-  later: { spicy: ['Fair. I’ll be here.', 'Tomorrow-you is mad.', 'Bold strategy. Respect.'],
+  later: { spicy: ['Fair. I’ll be here.', 'Tomorrow-you is mad.', 'Bold strategy. Respect.', 'I’ll just wait. Forever.'],
            nice: ['Okay, later then', 'No rush. I’ll be back.'] },
   todo: { spicy: ['Look at you. Adulting.', 'Crossed off'], nice: ['Done. One less thing.', 'Crossed off'] },
   undo: { spicy: ['Undone. I saw nothing.'], nice: ['Undone'] },
@@ -57,7 +62,11 @@ export function line(key, spicy, i) {
 }
 // Which set of lines: the built-in Move / Screens off keep theirs until renamed (then h.kind = 'any').
 export const kind = h => h.kind ?? (h.id === 'move' || h.id === 'off' ? h.id : 'any');
+// For Marco's big line only (reminders keep kind()): a habit's name picks its own jokes.
+const lineKind = h => kind(h) !== 'any' ? kind(h)
+  : (/\b(read|book|pages?)\b/i.test(h.name) ? 'read' : /\b(water|hydrat)/i.test(h.name) ? 'water'
+  : /\b(move|gym|run|walk|workout|exercise)\b/i.test(h.name) ? 'move' : /\b(screens?|phone)\b/i.test(h.name) ? 'off' : 'any');
 export function say(h, spicy, day) {
-  const set = L.say[kind(h)][spicy ? 'spicy' : 'nice'];
+  const set = L.say[lineKind(h)][spicy ? 'spicy' : 'nice'];
   return steady(day + h.id, set).replace('{n}', h.name);
 }
