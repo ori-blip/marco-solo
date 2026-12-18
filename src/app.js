@@ -202,7 +202,7 @@ const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
 // DOM underneath and is never redrawn on Back (only if something changed); a layer animates in once, and out at once.
 const layers = []; let pg = null, homeKey = '';
 function page(html, cls = 'pg', push = true) {
-  if (!push && pg) { pg.innerHTML = html; fitPage(); return; }
+  if (!push && pg) { pg.classList.add('still'); pg.innerHTML = html; fitPage(); return; }   // redraw in place: no second slide-in (Ori's video, 2026-12-18)
   if (!layers.length) homeKey = JSON.stringify(S);
   const el = document.createElement('div'); el.className = cls + ' in'; el.innerHTML = html;
   document.body.appendChild(el); layers.push(el); pg = el; fitPage();
