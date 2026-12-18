@@ -40,14 +40,15 @@ const mins = () => { const d = new Date(), m = d.getHours() * 60 + d.getMinutes(
 const isDone = (h, D = day()) => h.check ? D.day != null : !!D.done[h.id];
 // How often, as in the Marco app: set days (h.days, bit 0 = Sunday) or N a week (h.goal); paused = off.
 const dueToday = h => h.check || (!h.paused && (h.goal ? weekCount(h) < h.goal : onDay(h, dayNow().getDay())));
-const live = () => S.habits.filter(h => isDone(h) || dueToday(h));      // today's habits: due, or done anyway
-const doneN = () => S.habits.filter(h => isDone(h)).length;
+// Habits are things you do; the Feel check-in is Marco's question, not a habit (Ori's home pass, 2026-12-18): it's not counted.
+const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h)));      // today's habits: due, or done anyway
+const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length;
 // Marco's 6 moods (same faces and colours as the Marco gadget). Solo habits have no deadlines,
 // so the clock stands in for "late": waiting after noon, restless at 6 PM, grumpy at 9 PM if habits are still open.
 // Heartbroken only when you come back after 2+ days away, until your first tap. Done = proud.
 let missed = false;                                      // set at start when you were away 2+ days
 function mood() {
-  if (doneN() >= live().length) return 5;
+  if (live().length && doneN() >= live().length) return 5;
   if (missed) return 4;
   const open = live().some(h => !h.check && !isDone(h)), m = mins();
   if (!open) return 0;
@@ -122,6 +123,21 @@ function burst() {
   return s + '</div>';
 }
 
+// Home (LOCKED 2026-12-18, design/solo/home-c-middle.png, right): today's check-in as a soft pill on Marco's line
+// (the day's answer once given, else last night's sleep; tap to change), and one "What's working" card, only when proven.
+function checkPill() {
+  const D = day(), k = D.day != null ? 'day' : D.sleep != null ? 'sleep' : null;
+  if (!k) return `<span class="pill" data-act="feel" role="button">🙂 Check in</span>`;       // missed the question: still one tap away
+  const [e, w] = ASK[k].o[D[k] - 1];
+  return `<span class="pill" data-act="feel" role="button" aria-label="Change how you are">${e} ${k === 'day' ? `${w} day` : `Slept ${w.toLowerCase()}`}</span>`;
+}
+function worksCard() {
+  if (S.habits.filter(h => !h.check).length === 0) return '';
+  const w = getI().habits.find(x => x.proven && x.good && S.habits.some(h => h.id === x.id)); if (!w) return '';
+  return `<div class="hw" data-act="ww" role="button"><div class="wo"><svg width="19" height="19" viewBox="0 0 24 24" fill="#10251C"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/></svg></div>
+    <div class="wt"><b class="serif">${esc(w.name)}, ${w.to === 'sleep' ? 'better nights' : 'better days'}</b><span><em>${esc(w.big)}</em> ${esc(w.small)}</span></div>
+    <svg class="wc" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.45)" stroke-width="2.2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></div>`;
+}
 // ---------- the one screen ----------
 function home() {
   const q = queue(), now = q[0], n = doneN(), tot = live().length, D = day(), ann = announcing();
@@ -133,6 +149,8 @@ function home() {
   } else if (ann) {
     title = `${esc(ann.name)} is working`; l2 = ' ok" data-act="ww" role="button';
     sub = `${ann.to === 'sleep' ? 'You sleep better after it' : 'Your days go better'} · <span class="lav">See why ›</span>`;
+  } else if (!tot) {
+    title = 'Add a habit'; sub = '<b>Tap +</b> · Marco’s waiting';
   } else if (n === tot) {
     title = 'All done'; sub = `<b>${n} of ${tot}</b> · Marco sleeps happy`;
   } else {
@@ -140,7 +158,7 @@ function home() {
     title = h ? esc(say(h, spicy(), todayKey())) : 'Almost there';
     sub = S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap the circle when it’s done</b>';
   }
-  const tiles = S.habits.map(h => {
+  const tiles = S.habits.filter(h => !h.check).map(h => {
     const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
     const rest = !ok && !dueToday(h), wc = weekCount(h);
     const line = h.paused ? 'Paused' : h.goal ? `<em>${wc}</em>/${h.goal} this week` : rest ? 'Rest day' : `<em>${wc}</em> this week`;
@@ -156,9 +174,9 @@ function home() {
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
     <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib" data-act="friends" role="button" aria-label="Friends">${DUO}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face()}
-    ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2${l2}">${sub}</div>
+    ${said ? `<h2 class="serif said">${esc(said)}</h2>` : `<h2 class="serif">${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped ? '' : checkPill()}</div>
     <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
-    <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}</div>
+    <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}${shown.length < 3 && !ann ? worksCard() : ''}</div>
     <div class="next"><div class="acts">${acts}</div></div></div>`;
 }
 
@@ -315,7 +333,7 @@ document.addEventListener('pointerdown', e => {
   const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl, .tz');
   let swipe = false, dx = 0;
   const timer = inList ? setTimeout(() => {
-    const list = row.parentElement, rows = [...list.children], r = row.getBoundingClientRect();
+    const list = row.parentElement, rows = [...list.children].filter(c => c.classList.contains('todo')), r = row.getBoundingClientRect();
     drag = { row, list, y0, h: r.height + 10, from: rows.indexOf(row), to: rows.indexOf(row), n: rows.length };
     row.classList.add('lift'); list.classList.add('dragging'); buzz();
   }, 350) : 0;
@@ -346,7 +364,7 @@ document.addEventListener('pointermove', e => {
   drag.row.style.transform = `translateY(${dy}px) scale(1.03)`;
   if (to !== drag.to) {
     drag.to = to;
-    [...drag.list.children].forEach((el, i) => {
+    [...drag.list.children].filter(c => c.classList.contains('todo')).forEach((el, i) => {
       if (el === drag.row) return;
       const shift = drag.from < to ? (i > drag.from && i <= to ? -1 : 0) : (i >= to && i < drag.from ? 1 : 0);
       el.style.transform = shift ? `translateY(${shift * drag.h}px)` : '';
@@ -357,7 +375,7 @@ document.addEventListener('pointermove', e => {
 function drop() {
   const { from, to } = drag, drag0 = drag; drag = null; held = Date.now();
   // Reorder only the rows that were on screen; every other to-do keeps its place.
-  const ids = [...drag0.list.children].map(r => r.dataset.id), moved = ids.splice(from, 1)[0];
+  const ids = [...drag0.list.children].filter(c => c.classList.contains('todo')).map(r => r.dataset.id), moved = ids.splice(from, 1)[0];
   ids.splice(to, 0, moved);
   const order = ids.map(id => S.todos.find(x => x.id === id)), set = new Set(ids);
   let k = 0;
@@ -400,7 +418,7 @@ function hdrop() {
   const { from, to, tiles } = hdrag; hdrag = null; held = Date.now();
   const ids = tiles.map(t => t.dataset.id), moved = ids.splice(from, 1)[0]; ids.splice(to, 0, moved);
   const by = Object.fromEntries(S.habits.map(h => [h.id, h]));
-  if (from !== to && ids.every(id => by[id])) { S.habits = ids.map(id => by[id]); save(); }
+  if (from !== to && ids.every(id => by[id])) { S.habits = [...S.habits.filter(h => h.check), ...ids.map(id => by[id])]; save(); }
   render();
 }
 
@@ -560,6 +578,7 @@ function act(a, el) {
       if (!h) return;
       if (h.check) { feelSheet(); return; }
       openCard(h); return;
+    case 'feel': feelSheet(); return;
     case 'tick':                                         // the circle: done in one tap
       if (!h) return;
       if (h.check) { feelSheet(); return; }
@@ -687,6 +706,7 @@ function render() {
 function fitTodos() {
   const z = app.querySelector('.tz'); if (!z) return;
   const rows = () => [...z.querySelectorAll('.todo')];
+  if (z.querySelector('.todo') && z.scrollHeight > z.clientHeight + 1) z.querySelector('.hw')?.remove();       // to-dos come first: the card gives way
   while (rows().length > 1 && z.scrollHeight > z.clientHeight + 1) {
     rows().at(-1).remove();
     const left = rows(), last = left.at(-1), extra = +z.dataset.open - left.length;
@@ -700,7 +720,7 @@ function shrink(el, min = 9) {                          // one line, always: sma
   el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize);
   while (el.scrollWidth > el.clientWidth && f > min) el.style.fontSize = (f -= .5) + 'px';
 }
-function fitTiles() { app.querySelectorAll('.tile b').forEach(b => shrink(b)); }
+function fitTiles() { app.querySelectorAll('.tile b').forEach(b => shrink(b)); app.querySelectorAll('.hw .wt b').forEach(b => shrink(b, 14)); }
 const fitPage = () => { if (!pg) return; pg.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = pg.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 function fit() {
