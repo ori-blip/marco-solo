@@ -238,7 +238,8 @@ addEventListener('popstate', () => {
 window.soloDepth = () => layers.length;
 // Restored by Android at an old depth with nothing open: start clean, so the first Back isn't a dead press.
 if (history.state && (history.state.pg || history.state.sheet || history.state.chat || history.state.works)) history.replaceState(null, '');
-const openCard = h => page(cardHtml(h, S, dayNow(), {}), 'ov');
+const openCard = (h, pick, again) => page(cardHtml(h, S, dayNow(), { pick }), 'ov', !again);
+const yKey = () => { const d = dayNow(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
 let buddyAt = 0;
 // What's working: proven links from brain.js, worked out once per day (or when habits change).
@@ -562,6 +563,9 @@ function act(a, el) {
       doneHabit(h); S.tapped = true;
       break;
     case 'cdone': if (h && !D.done[h.id]) { doneHabit(h); S.tapped = true; save(); closePage(); } return;
+    case 'cyday': if (h) openCard(h, !pg?.querySelector('.yd.sel'), true); return;     // select / unselect yesterday's dot
+    case 'cydone': if (h) { day(yKey()).done[h.id] = 1; save(); toast(spicy() ? 'Logged. I believe you.' : 'Yesterday logged'); openCard(h, false, true); } return;
+    case 'cyundo': if (h) { delete day(yKey()).done[h.id]; save(); toast('Undone'); openCard(h, false, true); } return;
     case 'cclose': case 'pgback': closePage(); return;
     case 'hedit': if (h) page(formHtml(h)); return;
     case 'hflex': { const f = el.closest('form'), on = !f.classList.contains('weekly'); f.classList.toggle('weekly', on); el.setAttribute('aria-checked', on);
@@ -690,7 +694,7 @@ function fitTodos() {
 // Habit names stay one line: shrink each name until it fits (never below 11px), no "…" (Ori, 2026-12-17).
 function shrink(el, min = 9) {                          // one line, always: smaller letters until it fits
   el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize);
-  while (el.scrollWidth > el.clientWidth + 1 && f > min) el.style.fontSize = (f -= .5) + 'px';
+  while (el.scrollWidth > el.clientWidth && f > min) el.style.fontSize = (f -= .5) + 'px';
 }
 function fitTiles() { app.querySelectorAll('.tile b').forEach(b => shrink(b)); }
 const fitPage = () => { if (!pg) return; pg.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = pg.querySelector('#n'); if (n) shrink(n, 18); };
@@ -713,7 +717,8 @@ document.getElementById('sheet').addEventListener('click', e => { if (e.target.i
 function scaleApp() { const z = Math.min(1, innerHeight / 660, innerWidth / 360); document.documentElement.style.setProperty('--z', z < .99 ? z.toFixed(3) : 1); }
 scaleApp();
 addEventListener('resize', () => { scaleApp(); render(); });
-document.fonts?.ready.then(fit);
+const refit = () => { fit(); fitTiles(); fitPage(); };
+document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
 document.addEventListener('visibilitychange', async () => { if (!document.hidden) { await inbox(); save(); render(); setTimeout(checkNew, 400); } });
 setInterval(() => { if (!document.hidden && document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
 
