@@ -455,8 +455,13 @@ function chatAct({ k, v, d, to } = {}, dayKey = todayKey(), A0) {
       return `${k === 'sleep' ? 'Sleep' : 'Day'}: ${LV[n]}${when}`;
     }
     case 'gut': { const n = lvl(0, 1); if (n == null) return no('log gut'); if (isToday) answer('gut', n); else keep().gut = n; return `Gut part of it: ${n ? 'yes' : 'no'}${when}`; }
+    case 'belly': {                                              // a gut note, any day (Ori, 2026-12-18): 1 bad, 2 meh, 3 good + a few words
+      const n = lvl(1, 3); if (n == null) return no('log that gut note');
+      keep().belly = { v: n, ...(newName ? { t: newName } : {}) };
+      return `Gut: ${['bad', 'meh', 'good'][n - 1]}${newName ? ` (${newName})` : ''}${when}`;
+    }
     case 'clear': {                                              // wipe one logged answer
-      if (!['sleep', 'day', 'gut'].includes(text) || D[text] == null) return no('find that entry');
+      if (!['sleep', 'day', 'gut', 'belly'].includes(text) || D[text] == null) return no('find that entry');
       delete D[text]; if (text === 'day') delete D.gut;
       return `Cleared ${text === 'day' ? 'day rating' : text}${when}`;
     }
