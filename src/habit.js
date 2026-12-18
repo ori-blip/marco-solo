@@ -41,26 +41,26 @@ function streaks(list) {
 // The habit card (openCard): name, schedule, Streak / Best / This month, the month, one main action + Edit.
 export function cardHtml(h, S, today, { icon, pick }) {
   const list = states(h, S, today), { cur, best } = streaks(list), last = list[list.length - 1];
-  // Forgot yesterday (Ori, 2026-12-18): tap yesterday's dot, then confirm with the main button. Only yesterday can change.
-  const yd = !h.paused && list[list.length - 2], yOn = yd && yd.state === 'done';
+  // Forgot a day (Ori, 2026-12-18): tap one of the last 7 days, then confirm with the main button ("Mark Tue").
+  const past = h.paused ? [] : list.slice(-8, -1), sel = past.find(x => x.date === pick), selOn = sel?.state === 'done';
+  const dname = x => x === list[list.length - 2] ? 'yesterday' : x.d.toLocaleDateString('en-US', { weekday: 'short' });
   const month = list.filter(x => x.d.getMonth() === today.getMonth() && x.d.getFullYear() === today.getFullYear());
   const counted = month.filter(x => x.state === 'done' || x.state === 'missed');
   const pct = counted.length ? Math.round(100 * month.filter(x => x.state === 'done').length / counted.length) : 0;
   const lead = (month[0].d.getDay() + 6) % 7, dim = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
   let cal = 'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('') + '<i class="e"></i>'.repeat(lead + month[0].d.getDate() - 1);
-  for (const x of month) cal += x === yd
-    ? `<i class="${x.state === 'done' ? 'done' : 'missed'} yd${pick ? ' sel' : ''}" data-act="cyday" data-id="${h.id}" role="button" aria-label="Yesterday: ${yOn ? 'done' : 'not done'}"></i>`
+  for (const x of month) cal += past.includes(x)
+    ? `<i class="${x.state === 'done' ? 'done' : 'missed'} yd${x === sel ? ' sel' : ''}" data-act="cyday" data-id="${h.id}" data-k="${x.date}" role="button" aria-label="${dname(x)}: ${x.state === 'done' ? 'done' : 'not done'}"></i>`
     : `<i class="${x.state}"></i>`;
   for (let k = today.getDate() + 1; k <= dim; k++) cal += '<i class="future"></i>';
   const mName = today.toLocaleDateString('en-US', { month: 'long' });
-  const action = pick && yd ? (yOn ? `<button class="btn2" data-act="cyundo" data-id="${h.id}">Undo yesterday</button>`
-      : `<button class="btn2 main" data-act="cydone" data-id="${h.id}">Mark yesterday done</button>`)
+  const action = sel ? `<button class="btn2${selOn ? '' : ' main'}" data-act="${selOn ? 'cyundo' : 'cydone'}" data-id="${h.id}" data-k="${sel.date}">${selOn ? 'Undo' : 'Mark'} ${dname(sel)}</button>`
     : last.state === 'done' ? `<button class="btn2" data-act="undo" data-id="${h.id}">Undo today</button>`
     : `<button class="btn2 main" data-act="cdone" data-id="${h.id}">Mark done</button>`;
   return `<div class="dim" data-act="cclose"></div><div class="open2" role="dialog">
     <div class="hd"><div><h4>${esc(h.name)}</h4><div class="soft sub2">${h.paused ? 'Paused' : esc(scheduleText(h))}</div></div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
     <div class="stats2"><div><b>${cur}</b><span>Streak</span></div><div><b>${best}</b><span>Best</span></div><div><b>${pct}%</b><span>This month</span></div></div>
-    <div class="mh">${esc(mName)}</div><div class="cal2">${cal}</div>${yd && !yOn && !pick && month.includes(yd) ? '<div class="ydh">Forgot yesterday? Tap it</div>' : ''}
+    <div class="mh">${esc(mName)}</div><div class="cal2">${cal}</div>${!sel && past.some(x => x.state !== 'done' && month.includes(x)) ? '<div class="ydh">Forgot a day? Tap it</div>' : ''}
     <div class="acts">${action}<button class="btn2" data-act="hedit" data-id="${h.id}">Edit habit</button></div></div>`;
 }
 
