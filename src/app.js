@@ -649,11 +649,8 @@ const picks = k => ASK[k].o.map(([e, w], i) =>
 // Already answered: that button is lit; tap another to change it, tap it again to clear it (Ori, 2026-12-17).
 const askSheet = k => { const v = day()[k];
   sheet(`<h3>${ASK[k].t}</h3><div class="acts">${picks(k).replace(v != null && k !== 'gut' ? `data-v="${v}" role="button"` : '\0', `data-v="${v}" role="button" aria-pressed="true"`)}</div><div class="lnk" data-act="close" role="button">Close</div>`); };
-// The Feel tile: one card for how you feel, last night and today (Ori, 2026-12-17). Your answers are lit;
-// tap another to change, tap a lit one to clear. Marco's morning and evening questions fill in the same answers.
-function feelSheet() { const D = day();
-  const row = (k, lab) => `<div class="flab soft">${lab}</div><div class="acts">${picks(k).replace(D[k] != null ? `data-v="${D[k]}" role="button"` : '\0', `data-v="${D[k]}" role="button" aria-pressed="true"`)}</div>`;
-  sheet(`<h3>How are you?</h3><div class="feel2">${row('sleep', 'Sleep last night')}${D.day != null || mins() >= EVE ? row('day', 'Today') : ''}</div><div class="lnk" data-act="close" role="button">Done</div>`); }
+// One question at a time everywhere (Ori, 2026-12-21): the Feel tile and Check in ask what's due, sleep until 6pm, then today.
+function feelSheet() { const D = day(); askSheet(D.day != null || mins() >= EVE ? 'day' : 'sleep'); }
 // Step 2 in the Feel card, right after a Rough or Meh answer (Ori, 2026-12-17).
 const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
   sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
