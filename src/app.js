@@ -505,11 +505,10 @@ function burst(big = false) {
 // One question at a time (Ori, 2026-12-21): until 6pm the pill is about last night's sleep, from 6pm about today. Unanswered,
 // it asks ("How was today?", in the due colour); answered, it shows the answer. A tap opens just that one question.
 const EVE = 18 * 60;
-function checkPill() {
+function checkPill() {                                   // answered = gone until the next question (Ori, 2026-12-21)
   const D = day(), k = D.day != null || mins() >= EVE ? 'day' : 'sleep';
-  if (D[k] == null) return `<span class="pill${k === 'day' ? ' due' : ''}" data-act="ask" data-k="${k}" role="button">🙂 ${ASK[k].t}</span>`;
-  const [e, w] = ASK[k].o[D[k] - 1];
-  return `<span class="pill" data-act="ask" data-k="${k}" role="button" aria-label="Change your answer">${e} ${k === 'day' ? `${w} day` : `Slept ${w.toLowerCase()}`}</span>`;
+  if (D[k] != null) return '';
+  return `<span class="pill${k === 'day' ? ' due' : ''}" data-act="ask" data-k="${k}" role="button">🙂 ${ASK[k].t}</span>`;
 }
 function worksCard() {
   if (S.habits.filter(h => !h.check).length === 0) return '';
