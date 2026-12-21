@@ -233,9 +233,23 @@ const MORE = {
   ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   pulse: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   sparkle: '<path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9z"/>',
+  star: '<path d="M12 2.5 20.5 17h-17Z"/><path d="M12 21.5 3.5 7h17Z"/>',                       // Star of David (Ori, 2026-12-21)
+  candle: '<path d="M9 10h6v11H9z"/><path d="M12 10V7"/><path d="M12 2.5c1.3 1.6 1.3 2.9 0 4-1.3-1.1-1.3-2.4 0-4z"/>',
+  paw: '<circle cx="5.5" cy="10" r="1.8"/><circle cx="9.5" cy="5.8" r="1.8"/><circle cx="14.5" cy="5.8" r="1.8"/><circle cx="18.5" cy="10" r="1.8"/><path d="M12 11.5c-3 0-6 4.2-6 6.5 0 1.7 1.4 2.5 3 2.5 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.6 0 3-.8 3-2.5 0-2.3-3-6.5-6-6.5z"/>',
+  leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.4 5.1-6"/>',
+  snow: '<path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/>',
+  heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/>',
+  cup: '<path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v3M10 2v3M14 2v3"/>',
   broom: '<path d="m13 11 9-9"/><path d="M14.6 12.6c.8.8.9 2.1.2 3L10 22l-8-8 6.4-4.8c.9-.7 2.2-.6 3 .2Z"/><path d="m6.8 10.4 6.8 6.8"/>',
 };
-const MORE_WORDS = [[/feel|mood|happy|check.?in/i, 'smile'], [/screen|phone|scroll|social|tiktok|insta|youtube|\btv\b/i, 'phoneoff'],
+// More words (Ori, 2026-12-21: no letters as icons). Checked before the older list, first match wins.
+const MORE_WORDS = [[/tefill?in|daven|shul|torah|shabbat|shema|siddur|mezuzah|kosher|parsha|hebrew prayer/i, 'star'],
+  [/\bpray|prayer|church|mass\b|bible|quran|mosque|faith|god\b|scripture|rosary|worship/i, 'candle'],
+  [/\bdog|\bcat\b|\bpet\b|puppy|\bfeed the/i, 'paw'], [/plant|garden|flowers?\b/i, 'leaf'], [/cold shower|ice bath|cold plunge|\bcold\b/i, 'snow'],
+  [/gratitude|thankful|grateful|\blove\b|partner|wife|husband|date night|kind(ness)?\b|hug/i, 'heart'],
+  [/language|duolingo|spanish|french|hebrew|arabic|german|italian|japanese|vocab/i, 'globe'], [/\btea\b|coffee/i, 'cup'],
+  [/feel|mood|happy|check.?in/i, 'smile'], [/screen|phone|scroll|social|tiktok|insta|youtube|\btv\b/i, 'phoneoff'],
   [/alcohol|beer|wine|booze|smok|vape|sugar|junk|soda|caffeine/i, 'ban'], [/\beat|food|meal|cook|veg|fruit|protein|breakfast|lunch|dinner|snack/i, 'apple'],
   [/journal|write|writing|diary/i, 'pen'], [/call|text|family|friend|mom|dad|parents/i, 'chat'], [/laptop|computer|claude|\bwork\b|code|focus|deep|email|inbox/i, 'laptop'],
   [/music|guitar|piano|sing|practi[cs]e/i, 'music'], [/money|budget|save|saving|spend/i, 'wallet'], [/outside|sunlight|daylight|\bsun\b/i, 'sun'], [/^move|cardio|sport|active|\bmove\b/i, 'pulse'],
@@ -251,7 +265,7 @@ export function iconPath(name) {
 export function formIcon(name) {
   const n = (name || '').trim(), d = iconPath(n);
   if (!n) return SVG(ICONS.sprout, '#F6EEF3');
-  return d ? SVG(d, 'rgba(246,238,243,.85)') : `<span class="ini">${esc([...n][0].toUpperCase())}</span>`;
+  return SVG(d || ICONS.sprout, 'rgba(246,238,243,.85)');   // no word matched: the sprout (a habit growing), never a letter
 }
 // Add also gets the When row; a vague name gets Marco's mini line, "Shape it with Marco" (lavender) and a quiet "Add as is"
 // (only while shaping is up: chat = true). Edit adds the When row and the optional "Tiny" and "Setup" fields.
