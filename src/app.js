@@ -8,7 +8,7 @@ import { digest, aliases, todayKey, dayNow, insights, tidy, monday, earlyFix, sl
   health, snoozed, brainEmpty, counted, rate } from './brain.js';
 import { openWorks } from './works.js';
 import { cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
-  unsure, nameTime, vague, whenRow, cleanTill, autoTiny, setupFor, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
+  unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
 import { CLOUD, FN_CHAT } from './config.js';
 import * as B from './backup.js';
 
@@ -46,7 +46,8 @@ function fixHabit(h, first = {}) {
   return h;
 }
 { const first = {}; for (const k of Object.keys(S.days).sort()) for (const id in S.days[k].done) first[id] ??= k;
-  S.habits.forEach(h => fixHabit(h, first)); }
+  S.habits.forEach(h => fixHabit(h, first));
+  S.habits.forEach(h => { if (!h.check && hkind(h) === 'do' && !h.tiny) h.tiny = badDay(h.name); }); }   // older habits get their bad day too
 // A new habit (Add page, chat): kind from the name, the plan starts today. A `by` / `no` habit gets its first setup template
 // (spec 2A): the home item offers it once on the add day ("Make 8pm easy?"), plus one return. No template = no setup.
 // The bad-day test (spec 0): a `no` habit always has a tiny, "Clean till {moment}", evening when no moment was picked
@@ -55,6 +56,7 @@ function newHabit(name, plan = {}) {
   const h = { id: uid(), name, sub: 'Habit', kind: kindOf(name), startedAt: todayKey(), planAt: todayKey(), addM: mins(), ...plan };
   if (unsure(h) && !h.setup) { const s = setupFor(h)[0]; if (s) h.setup = s; }
   if (hkind(h) === 'no' && !h.tiny) h.tiny = cleanTill('Evening');
+  else if (hkind(h) === 'do' && !h.tiny) h.tiny = badDay(name);
   return h;
 }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -172,7 +174,8 @@ function missNow(hs = live()) {
   }
   return best;
 }
-const missText = ({ h, n }) => (n >= 2 ? LOCK.miss2(tonight(h)) : hkind(h) === 'no' ? LOCK.slip1 : LOCK.miss1(tonight(h)));
+const bad = h => { const t = String(h?.tiny ?? '').trim(); return t ? lc(t) : ''; };   // the bad-day step, as Marco says it
+const missText = ({ h, n }) => (n >= 2 ? LOCK.miss2(tonight(h), bad(h)) : hkind(h) === 'no' ? LOCK.slip1 : LOCK.miss1(tonight(h)));
 // Day 1 (2A): a habit added today, not done yet. "Rep 1 tonight." before the cue ("today" for cues before 17:00), "Rep 1
 // tomorrow." after it, or the next planned day when today isn't one. No counter: it ends with the day.
 function day1() {
@@ -191,7 +194,9 @@ const cueSay = h => cueLine(h, { kind: hkind(h), t: atShort(atOf(h)), when: h.cu
 // A bad day (2E): a Rough or Meh day rating, or after 22:00 (unless the day was rated Good): an open `by` habit reads
 // "Rough one. Tiny counts." (it shrinks the ask instead of telling).
 const rough = () => { const v = day().day; return v === 1 || v === 2 || (mins() >= 22 * 60 && v !== 3); };
-const roughBy = () => rough() && live().some(x => !x.check && !isDone(x) && hkind(x) === 'by');
+const roughH = () => { if (!rough()) return null; const o = live().filter(x => !x.check && !isDone(x));
+  return o.find(x => hkind(x) === 'by' && x.tiny) || o.find(x => hkind(x) === 'by') || o.find(x => hkind(x) === 'do' && x.tiny) || null; };
+const roughBy = () => !!roughH();
 // The miss line as shown (spec 3, #3 with its two exceptions): never over another habit's cue hour (the cue line catches the
 // moment; the missed habit's own cue hour keeps its miss line), and never right after a bad day rating while a `by` habit
 // is open ("Rough one. Tiny counts." shrinks the ask instead of "Missed one"). Marco is calm only while it shows.
@@ -497,11 +502,14 @@ function burst(big = false) {
 
 // Home (LOCKED 2026-12-18, design/solo/home-c-middle.png, right): today's check-in as a soft pill on Marco's line
 // (the day's answer once given, else last night's sleep; tap to change), and one "What's working" card, only when proven.
+// One question at a time (Ori, 2026-12-21): until 6pm the pill is about last night's sleep, from 6pm about today. Unanswered,
+// it asks ("How was today?", in the due colour); answered, it shows the answer. A tap opens just that one question.
+const EVE = 18 * 60;
 function checkPill() {
-  const D = day(), k = D.day != null ? 'day' : D.sleep != null ? 'sleep' : null;
-  if (!k) return `<span class="pill" data-act="feel" role="button">🙂 Check in</span>`;       // missed the question: still one tap away
+  const D = day(), k = D.day != null || mins() >= EVE ? 'day' : 'sleep';
+  if (D[k] == null) return `<span class="pill${k === 'day' ? ' due' : ''}" data-act="ask" data-k="${k}" role="button">🙂 ${ASK[k].t}</span>`;
   const [e, w] = ASK[k].o[D[k] - 1];
-  return `<span class="pill" data-act="feel" role="button" aria-label="Change how you are">${e} ${k === 'day' ? `${w} day` : `Slept ${w.toLowerCase()}`}</span>`;
+  return `<span class="pill" data-act="ask" data-k="${k}" role="button" aria-label="Change your answer">${e} ${k === 'day' ? `${w} day` : `Slept ${w.toLowerCase()}`}</span>`;
 }
 function worksCard() {
   if (S.habits.filter(h => !h.check).length === 0) return '';
@@ -523,7 +531,7 @@ function home() {
   const q = queue(), now = q[0], n = doneN(), tot = live().length, D = day(), ann = announcing();
   if (!said && itemKey(now) !== shownItem) { shownItem = itemKey(now); itemAt = Date.now(); }
   const left = S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap the circle when it’s done</b>';
-  let title, sub, l2 = '', acts = ASKBAR, miss, d1, alt = [], rev = false;
+  let title, sub, l2 = '', acts = ASKBAR, miss, d1, alt = [], rev = false, bd = '';   // bd: tap the line to change the bad-day step
   const yn = (a, b, x = '') => `<div class="pick3 yn" data-act="${a[0]}"${x} role="button">${a[1]}</div><div class="pick3 yn" data-act="${b[0]}"${x} role="button">${b[1]}</div>`;
   if (now) {
     if (now.type === 'ln') {                            // "Laptop shut by 8pm last night?" Yes · No (spec 2C)
@@ -557,7 +565,7 @@ function home() {
         : `<div class="pri" data-act="alfix" role="button">${esc(fix)}</div><div class="lt" data-act="allater" role="button">Later</div>`;
     } else if (now.type === 'setup') {                         // "Make 8pm easy?" sub = the setup · Done ✓ · Later (spec 2A)
       title = esc(`Make ${cueWord(now.h)} easy?`); sub = esc(now.h.setup); setupSeen(now.h);
-      acts = `<div class="pri" data-act="sudone" data-id="${now.h.id}" role="button">Done ✓</div><div class="lt" data-act="sulater" data-id="${now.h.id}" role="button">Later</div>`;
+      acts = `<div class="pri" data-act="sudone" data-id="${now.h.id}" role="button">Did it</div><div class="lt" data-act="sulater" data-id="${now.h.id}" role="button">Later</div>`;
     } else {
       if (now.type === 'gut') { const [e, w] = ASK.day.o[D.day - 1]; title = `${w} day. Gut part of it?`; sub = `<span class="chip">${e} ${w}, saved</span> · 1 more tap`; }
       else { title = ASK[now.type].t; sub = `<b>${ASK[now.type].s}</b> · 1 tap`; }
@@ -565,6 +573,7 @@ function home() {
     }
   } else if ((miss = missLine())) {                      // "Missed one. Tonight counts." No sub of its own: the yellow subline stays
     title = esc(missText(miss)); sub = left;
+    if (miss.n >= 2 && hkind(miss.h) !== 'no') { bd = miss.h.id; sub = '<b>Small still counts. I’m with you.</b>'; }
   } else if (ann) {
     title = `${esc(ann.name)} is working`; l2 = ' ok" data-act="ww" role="button';
     sub = `${ann.to === 'sleep' ? 'You sleep better after it' : 'Your days go better'} · <span class="lav">See why ›</span>`;
@@ -581,9 +590,10 @@ function home() {
     // (3+ included: no new line, 2D), the kind voice: no roast.
     const open = live().filter(x => !x.check && !isDone(x)), m = mins(), c = cueNow();
     const h = open.find(x => hkind(x) === 'do') || open.find(x => !generic(x) && (atOf(x) == null || m < wrap(atOf(x))));
-    title = roughBy() ? esc(LOCK.rough)
+    if (roughBy() && bad(roughH())) { bd = roughH().id; sub = '<b>Small still counts today</b>'; }
+    title = roughBy() ? esc(LOCK.rough(bad(roughH())))
       : c ? esc(cueSay(c)) : h ? esc(say(h, spicy() && !open.some(x => misses(x).n), todayKey())) : open.length ? esc(LOCK.quiet) : 'Almost there';
-    sub = left;
+    sub = bd ? sub : left;
   }
   const tiles = S.habits.filter(h => !h.check).map(h => {
     const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
@@ -606,7 +616,7 @@ function home() {
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
     <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib" data-act="friends" role="button" aria-label="Friends">${DUO}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face()}
-    ${said ? `<h2 class="serif said${saidKind ? ' kind' : ''}">${esc(said)}</h2>` : `<h2 class="serif"${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}>${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped ? '' : checkPill()}</div>
+    ${said ? `<h2 class="serif said${saidKind ? ' kind' : ''}">${esc(said)}</h2>` : `<h2 class="serif"${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped ? '' : checkPill()}</div>
     <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
     <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}${shown.length < 3 && !ann ? worksCard() : ''}</div>
     <div class="next"><div class="acts">${acts}</div></div></div>`;
@@ -643,7 +653,7 @@ const askSheet = k => { const v = day()[k];
 // tap another to change, tap a lit one to clear. Marco's morning and evening questions fill in the same answers.
 function feelSheet() { const D = day();
   const row = (k, lab) => `<div class="flab soft">${lab}</div><div class="acts">${picks(k).replace(D[k] != null ? `data-v="${D[k]}" role="button"` : '\0', `data-v="${D[k]}" role="button" aria-pressed="true"`)}</div>`;
-  sheet(`<h3>How are you?</h3><div class="feel2">${row('sleep', 'Sleep last night')}${row('day', 'Today')}</div><div class="lnk" data-act="close" role="button">Done</div>`); }
+  sheet(`<h3>How are you?</h3><div class="feel2">${row('sleep', 'Sleep last night')}${D.day != null || mins() >= EVE ? row('day', 'Today') : ''}</div><div class="lnk" data-act="close" role="button">Done</div>`); }
 // Step 2 in the Feel card, right after a Rough or Meh answer (Ori, 2026-12-17).
 const gutStep = () => { const [e, w] = ASK.day.o[day().day - 1];
   sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
@@ -1116,12 +1126,15 @@ function saveForm(f) {
     if (kindOf(v) === 'no' && MOMENT.some(([l]) => l === cue)) plan.tiny = cleanTill(cue);       // the bad-day version, for free
     x = newHabit(v, plan); S.habits.push(x);
   } else {
-    const old = setupFor(x); was = planKey(x);
+    const old = setupFor(x), oldName = x.name, oldKind = hkind(x); was = planKey(x);
     if (x.name !== v) x.kind = kindOf(v);                // the kind follows the name
     x.name = v;
     if (cue) { x.cue = cue; x.at = at; } else { delete x.cue; delete x.at; }
-    const tiny = tidyText('tiny', 30); if (tiny) x.tiny = tiny; else delete x.tiny;
-    let setup = tidyText('setup', 28);
+    // No Tiny / Setup rows on Edit any more (Ori, 2026-12-21): they're kept; a `no` habit's moment still renames its bad day.
+    if (oldName !== v && (hkind(x) !== oldKind || x.tiny === badDay(oldName))) delete x.tiny;   // an automatic step follows the name
+    if (hkind(x) === 'no' && (!x.tiny || autoTiny(x.tiny))) x.tiny = cleanTill(MOMENT.find(([l]) => l === x.cue)?.[0] || 'Evening');
+    else if (hkind(x) === 'do' && (!x.tiny || autoTiny(x.tiny))) x.tiny = badDay(x.name);
+    let setup = x.setup ?? '';
     // An untouched setup that was a template follows the new name and time ("Alarm 8pm" → "Alarm 9pm"; none = none).
     if (setup && setup === x.setup && !x.setupAt && old.includes(setup)) { const now = setupFor(x); setup = now[old.indexOf(setup)] ?? now[0] ?? ''; }
     if (setup !== (x.setup ?? '')) {                     // a new setup: not done yet, offered once on home (never a 3rd time)
@@ -1185,7 +1198,7 @@ function act(a, el) {
     case 'hflex': { const f = el.closest('form'), on = !f.classList.contains('weekly'); f.classList.toggle('weekly', on); el.setAttribute('aria-checked', on);
       el.querySelector('.tg').classList.toggle('on', on); document.getElementById('flexTx').innerHTML = flexLine(on, +document.getElementById('goal').value); return; }
     case 'hstep': { const g = document.getElementById('goal'), n = Math.min(6, Math.max(1, +g.value + +el.dataset.v)); g.value = n;
-      document.getElementById('wkTx').textContent = `${n}× a week`; document.getElementById('flexTx').innerHTML = flexLine(true, n); return; }
+      document.getElementById('wkTx').textContent = `${n}× a week`; el.parentNode.querySelectorAll('.stp').forEach(b => { b.disabled = b.dataset.v < 0 ? n <= 1 : n >= 6; }); document.getElementById('flexTx').innerHTML = flexLine(true, n); return; }
     case 'hsave': if (saveForm(el.closest('form'))) { save(); closePage(true); } return;
     case 'hshape': {                                     // save it as is (nothing is lost if chat fails), then shape it in chat
       const x = saveForm(el.closest('form')); if (!x) return;           // a failed turn: shapeSU.fail
@@ -1204,6 +1217,8 @@ function act(a, el) {
       break;
     }
     case 'sudone': if (itemUnseen()) return; if (h) { h.setupAt = todayKey(); joy(); toast(`Set. ${cap(cueWord(h))} just got easier.`); } break;
+    case 'bday': if (h) sheet(`<h3>On a bad day</h3><input id="bdv" maxlength="30" autocomplete="off" value="${esc(h.tiny ?? '')}" placeholder="${esc(badDay(h.name))}"><div class="acts"><div class="pri" data-act="bdsave" data-id="${h.id}" role="button">Save</div></div><div class="lnk" data-act="close" role="button">Close</div>`); return;
+    case 'bdsave': if (h) { const v = oneLine(document.getElementById('bdv')?.value ?? '', 30); h.tiny = v || badDay(h.name); closeSheet(); toast('Got it. Bad days: ' + lc(h.tiny) + '.'); } break;
     case 'sulater': if (itemUnseen()) return; if (h) D.skip = [...D.skip.filter(i => i !== SU(h)), SU(h)]; break;
     case 'lnyes': case 'lnno': if (itemUnseen() || !h || id !== queue()[0]?.h?.id) return; lastNight([h], a === 'lnyes'); break;   // "Last night?" Yes · No
     case 'lnall': { if (itemUnseen()) return; const u = unknownY(); if (u.length) lastNight(u, true); break; }  // "all kept?" Yes: every one, 1 tap
@@ -1398,7 +1413,13 @@ document.addEventListener('input', e => { if (e.target.id !== 'n') return; const
 document.addEventListener('change', e => {
   const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); }
   if (e.target.id === 'wtime' && /^\d\d:\d\d/.test(e.target.value)) {     // Pick time: the phone's own time picker
-    const [hh, mm] = e.target.value.split(':').map(Number), at = hh * 60 + mm;
+    const [hh, mm] = e.target.value.split(':').map(Number), at = hh * 60 + mm, n = document.getElementById('n');
+    if (e.target.dataset.name && n) {                                  // the name follows the time, am/pm included
+      let v = n.value.replace(/\bnoon\b/i, '12pm').replace(/\bmidnight\b/i, '12am'), t = retime(v, at);
+      if (nameTime(t) !== at) t = retime(v.replace(/\b(\d{1,2}(?::[0-5]\d)?)\b(?!\s*[ap]\.?m)/i, '$1pm'), at);
+      if (nameTime(t) === at) { n.value = t; shrink(n, 18); }
+      return void formSync();
+    }   // the name follows the time
     setWhen(e.target.closest('.whn'), { src: 'own', cue: atText(at), at });
   }
 });
@@ -1411,7 +1432,15 @@ scaleApp();
 addEventListener('resize', () => { scaleApp(); render(); });
 const refit = () => { fit(); fitTiles(); fitPage(); };
 document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
-document.addEventListener('visibilitychange', async () => { if (!document.hidden) { await inbox(); await pipes(); SES = uid(); opened(); save(); render(); setTimeout(checkNew, 400); } });
+// Updates (Ori, 2026-12-21): Android resumes the app without reloading it, so a new version never showed. On each return
+// ask for a new version; once one has taken over, the next return to the home screen reloads (never mid-page, nothing lost).
+let stale = false;
+const hadSW = !!navigator.serviceWorker?.controller;
+navigator.serviceWorker?.addEventListener('controllerchange', () => { if (hadSW) stale = true; });
+const askUpdate = () => navigator.serviceWorker?.getRegistration?.().then(r => r?.update()).catch(() => {});
+document.addEventListener('visibilitychange', async () => { if (!document.hidden && stale && !layers.length && document.getElementById('sheet').hidden) return location.reload();
+  if (!document.hidden) askUpdate();
+  if (!document.hidden) { await inbox(); await pipes(); SES = uid(); opened(); save(); render(); setTimeout(checkNew, 400); } });
 // A new day while open: the review runs for it (slip, the week's item, an early Fix).
 let revDay = todayKey();
 setInterval(() => { if (document.hidden) return; if (todayKey() !== revDay) { revDay = todayKey(); opened(); save(); } if (document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in

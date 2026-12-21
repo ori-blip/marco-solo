@@ -246,7 +246,7 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 .open2 .acts .btn2{white-space:nowrap}
 /* Home LOCKED 2026-12-18 (design/solo/home-c-middle.png, right): check-in pill on Marco's line + the What's working card. */
 .V3 .l2 .pill{display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:4px 11px 4px 8px;border-radius:14px;background:rgba(246,238,243,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:rgba(246,238,243,.8);font-weight:500;font-size:14px;vertical-align:1px;cursor:pointer}
-.V3 .l2 .pill:active{transform:scale(.95)}
+.V3 .l2 .pill:active{transform:scale(.95)}.V3 .l2 .pill.due{color:#F2BE3A}
 .V3 .hw{position:relative;overflow:hidden;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:24px;flex:none;cursor:pointer;
   background:radial-gradient(120% 140% at 0% 0%,rgba(63,181,140,.22),rgba(63,181,140,0) 60%),linear-gradient(180deg,rgba(246,238,243,.09),rgba(246,238,243,.04));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 10px 24px rgba(0,0,0,.25);transition:transform .12s}
@@ -269,7 +269,9 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 .se .vg{flex:none;display:flex;align-items:center;gap:10px;height:30px;margin-top:16px;font-size:15px;color:rgba(246,238,243,.75);white-space:nowrap;transition:opacity .2s}
 .se .vg[aria-hidden=true]{opacity:0;pointer-events:none}
 /* Add has the When row in the middle band now: keep days, When? and Flexible as one group, not split by a big gap. */
-.se:not(.edit) .mid3 .gp{flex:1 1 0;min-height:28px;max-height:52px}.se:not(.edit) .mid3::before{flex:.35 1 0}
+/* ORI pass (2026-12-21): one even gap between days, When? and Flexible; the group sits centred between name and Add habit. */
+.se:not(.edit){--g:clamp(36px,6.4vh,60px)}.se:not(.edit) .mid3::after{flex:none;height:23dvh}.se:not(.edit) .mid3 .gp{flex:none;height:var(--g);min-height:0;max-height:none}.se:not(.edit) .whn{margin-top:var(--g)}
+.se .dz,.se .wk{height:48px}
 .se .vgm{width:30px;height:30px;flex:none}.se .vgm svg{display:block;width:100%;height:100%}
 .se:not(.edit) .go{transition:background-color .2s,color .2s}
 .se .go.shp{background:var(--act);color:#1B1426}
@@ -290,3 +292,16 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 /* The smallest phones (320 wide): the 4 When chips still fit one row, whatever the name; a full 30-char tiny never clips. */
 @media (max-width:340px){.se .whn{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px}.se .wch{column-gap:4px}.se .wc{padding:0 6px;font-size:12px}.se .pf{padding:0 10px;gap:8px}.se .pf input{font-size:12px}}
 @media (max-height:600px){.pg .se{min-height:0}.pg .se .ico{display:none}.se .vg{margin-top:10px}}
+/* Ori, 2026-12-21: no icon on Add (the name is enough; the icon shows once the habit is on home), so everything sits higher. */
+.se .ico{display:none}.se .nmw{margin-top:28px}
+/* Flexible: − 3× a week + in one row (minus left, plus right), soft filled buttons, dimmed at 1 and 6. */
+.se .wk{flex-direction:row;justify-content:center;gap:16px}.se .wk span{min-width:132px}
+.se .stp{width:48px;height:48px;font-size:24px;background:rgba(246,238,243,.08);box-shadow:none;display:grid;place-items:center}
+.se .stp:disabled{opacity:.3}
+/* Marco's "Make it a plan" line hangs under the name in the empty band, so the days group stays truly centred. */
+.se .nmw .vg{position:absolute;left:0;top:100%}
+/* Edit (Ori, 2026-12-21): name and days stay put; below the days, When?, Tiny/Setup, Flexible and Save get equal gaps. */
+.se.edit .mid3::before{flex:none;height:clamp(16px,calc(32.6dvh - 188px),150px)}.se.edit .mid3::after,.se.edit .mid3 .gp{display:none}
+.se.edit .whn,.se.edit .pfs,.se.edit .flex{margin-top:auto}.se.edit .flex{margin-bottom:auto}
+/* Ori, 2026-12-21: selected days in lavender (things you change). */
+.se .dz input:checked + label{background:#C3B1FF;color:#1B1426}

@@ -81,6 +81,18 @@ const hhmm = m => { const [h, mm] = hm(m); return `${pad(h)}:${pad(mm)}`; };
 export const WHEN = [['After work', 1080], ['After dinner', 1200]];
 export const MOMENT = [['Morning', 540], ['Lunch', 750], ['Evening', 1140]];
 export const cleanTill = cue => `Clean till ${String(cue).toLowerCase()}`;
+// The bad-day version (Ori, 2026-12-21): every `do` / `by` habit gets one when added, never called "tiny" on screen.
+// A number up to 100 shrinks to 1 ("Read 10 pages" -> "Read 1 page", "20 push-ups" -> "1 push-up"); else "2 minutes".
+export function badDay(name) {
+  const s = String(name ?? '').replace(/\s+by\b.*$/i, '').trim(), m = /\b(\d[\d,]*)\s+([A-Za-z-]+)/.exec(s);
+  const clock = m && (/^[ap]\.?m\.?$/i.test(m[2]) || s[m.index - 1] === ':');   // "7 am", "7:30 am" are times, not counts
+  if (m && !clock && +m[1].replace(/,/g, '') > 1 && +m[1].replace(/,/g, '') <= 100) {
+    const w = /sses$/i.test(m[2]) ? m[2].slice(0, -2) : /[^s]s$/i.test(m[2]) ? m[2].slice(0, -1) : m[2];
+    const t = s.slice(0, m.index) + '1 ' + w + s.slice(m.index + m[0].length);
+    if (t.length <= 30) return t;
+  }
+  return '2 minutes';
+}
 export const autoTiny = t => /^clean till (morning|lunch|evening)$/i.test(String(t ?? '').trim());
 // Vague wishes (5b, no AI): no digit, a vague word, and no stop word ("No dairy", "Quit sugar" are clear `no` habits).
 const VAGUE = /\b(balance|better|less|more|health(y|ier)|happier|improve|earlier|later|fewer)\b/i, STOPW = /\b(no|stop|quit|cut|never|don'?t|limit)\b/i;
@@ -123,7 +135,8 @@ export function whenRow(kind, w, nameAt) {
   const risk = kind === 'no', opts = risk ? MOMENT : WHEN, cue = w?.cue || '';
   const chip = (label, at, on, src = '') => `<button type="button" class="wc${on ? ' on' : ''}" data-act="hwhen" data-v="${esc(label)}" data-at="${at}"${src ? ` data-src="${src}"` : ''} aria-pressed="${on}">${esc(label)}</button>`;
   let mid = '';
-  if (!risk && nameAt != null) mid = chip(atText(nameAt), nameAt, w?.src === 'name', 'name');
+  // The name's time (Ori, 2026-12-21): lit, and a tap opens the time picker; a new time is written into the name.
+  if (!risk && nameAt != null) mid = `<label class="wc wtm${w?.src === 'name' ? ' on' : ''}" aria-pressed="${w?.src === 'name'}"><span>${esc(atText(nameAt))}</span><input type="time" id="wtime" data-name="1" value="${hhmm(nameAt)}" aria-label="Change the time"></label>`;
   else if (!risk) { const own = w?.src === 'own' && Number.isFinite(w.at);
     mid = `<label class="wc wtm${own ? ' on' : ''}" aria-pressed="${own}"><span>${own ? esc(atText(w.at)) : 'Pick time'}</span><input type="time" id="wtime" value="${own ? hhmm(w.at) : ''}" aria-label="Pick time"></label>`; }
   return `<div class="whq">${risk ? 'Riskiest moment?' : 'When?'}</div><div class="wch">${opts.map(([l, a]) => chip(l, a, w?.src === 'fixed' && cue === l)).join('')}${mid}${chip('Anytime', '', w?.src === 'any')}</div>`;
@@ -141,7 +154,7 @@ export function planLine(h) {
   if (h.paused) return 'Paused';
   const tiny = String(h.tiny ?? '').trim(), when = cueText(h), parts = [];
   if (when && !(tiny && tiny.toLowerCase().includes(when.toLowerCase()))) parts.push(when);
-  if (tiny) parts.push(`tiny: ${lc1(tiny)}`);
+  if (tiny) parts.push(`bad day: ${lc1(tiny)}`);
   if (!every(h)) parts.push(scheduleText(h));
   return parts.join(' · ') || 'Anytime';
 }
@@ -205,7 +218,7 @@ export function cardHtml(h, S, today, { icon, pick, late }) {
 // Add / Edit habit (habitForm): icon, the name, the 7 days or "Flexible: N days a week", one Save; Pause · Delete.
 const CAL = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`;
 const BACK = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`;
-export const flexLine = (on, n) => on ? `<b>Flexible</b> · ${n} days a week` : 'Flexible days';
+export const flexLine = (on, n) => on ? `<b>Flexible</b> · any days` : 'Flexible days';
 // More icons for common habit words (Solo only; face.js's list is generated from the Marco app). Checked first.
 const MORE = {
   smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/>',
@@ -262,14 +275,13 @@ export function formHtml(h, { chat = false } = {}) {
   <form id="habit" class="se${weekly ? ' weekly' : ''}${vg ? ' vague' : ''}${edit ? ' edit' : ''}" data-id="${edit ? h.id : ''}" data-name0="${esc(name)}" data-kind0="${kind}" autocomplete="off" novalidate>
     <div class="se-top"><a class="ib" data-act="pgback" role="button" aria-label="Back">${BACK}</a></div>
     <div class="ico${name ? '' : ' empty'}" id="ico">${formIcon(name)}</div>
-    <div class="nmw"><input id="n" class="nmx" dir="auto" maxlength="18" placeholder="New habit" value="${esc(name)}" aria-label="Habit name"></div>
-    ${edit ? '' : `<div class="vg" aria-hidden="${!vg}"><span class="vgm">${marco(0, 0, 0)}</span>Make it a plan with Marco?</div>`}
+    <div class="nmw"><input id="n" class="nmx" dir="auto" maxlength="18" placeholder="New habit" value="${esc(name)}" aria-label="Habit name">${edit ? '' : `<div class="vg" aria-hidden="${!vg}"><span class="vgm">${marco(0, 0, 0)}</span>Make it a plan with Marco?</div>`}</div>
     <div class="mid3">
       <div class="dz">${dz}</div>
-      <div class="wk" aria-live="polite"><button type="button" class="stp" data-act="hstep" data-v="-1" aria-label="Fewer">&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" data-act="hstep" data-v="1" aria-label="More">+</button></div>
+      <div class="wk" aria-live="polite"><button type="button" class="stp" data-act="hstep" data-v="-1" aria-label="Fewer"${n <= 1 ? ' disabled' : ''}>&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" data-act="hstep" data-v="1" aria-label="More"${n >= 6 ? ' disabled' : ''}>+</button></div>
       <input type="hidden" id="goal" value="${n}">
       <div class="whn" data-kind="${kind}" data-src="${w.src}" data-cue="${esc(w.cue)}" data-at="${w.at ?? ''}">${whenRow(kind, w, kind === 'no' ? null : nameTime(name))}</div>
-      ${edit ? `<div class="pfs">${field('tiny', 'Tiny', h.tiny, 30)}${field('setup', 'Setup', h.setup, 28)}</div>` : ''}
+      
       <i class="gp"></i>
       <button type="button" class="q flex" data-act="hflex" role="switch" aria-checked="${weekly}">${CAL}<span id="flexTx">${flexLine(weekly, n)}</span><i class="tg${weekly ? ' on' : ''}"></i></button>
     </div>

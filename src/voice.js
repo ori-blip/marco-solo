@@ -85,9 +85,9 @@ export const LOCK = {
   rep1: w => `Rep 1 ${w}.`,                                 // day 1: tonight / today / tomorrow / Monday
   miss1: w => `Missed one. ${up1(w)} counts.`,              // 1 miss: calm, the yellow subline stays
   slip1: 'One slip. Today’s clean.',                        // 1 miss of a `no` habit
-  miss2: w => `Two off. Just tiny ${w}.`,                   // 2 in a row: shrink the ask (3 in a row: nothing new)
+  miss2: (w, t) => first([t && `Just ${t} ${w}.`, t && `Just ${t}.`, `Easy does it ${w}.`]),   // 2 in a row: the bad-day step, no count                   // 2 in a row: shrink the ask (3 in a row: nothing new)
   comeback: 'COMEBACK. The real skill.',                    // first done after a miss, once per miss (with the big burst)
-  rough: 'Rough one. Tiny counts.',                         // a low day rating or after 22:00, an open `by` habit
+  rough: t => first([t && `Go easy. Just ${t}.`, t && `Just ${t}.`, 'Go easy. Late still counts.']),                         // a low day rating or after 22:00, an open `by` habit
   late: t => `Late counts. ${t} tomorrow.`,                 // a `by` habit logged Late
   logged: spicy => (spicy ? 'Logged. I believe you.' : 'Logged'),   // "Last night?" Yes
   noted: 'Noted.',                                          // "Last night?" No after 3+ in a row, or no ask today
@@ -103,7 +103,7 @@ export const REV = {
   fixed: 'Done. New plan, 2 fresh weeks.',
   kept: 'Kept. 2 fresh weeks.',
   setupSub: s => `${s}?`,
-  shrinkSub: t => (t ? `Just: ${t}?` : 'Just 2 minutes?'),
+  shrinkSub: t => (t ? `Just ${t}?` : 'Just 2 minutes?'),
   moveUsual: t => `You usually do it around ${t}.`,
   moveLater: 'Try it an hour later?',
   moveBy: (t, b) => `${t} for now. Back to ${b} later.`,
@@ -113,7 +113,7 @@ export const REV = {
   proof: (n, to) => (to === 'sleep' ? [`${n} nights: you sleep better.`, `${n}: you sleep better.`, `${n}: better sleep.`]
     : [`${n} days: you feel better.`, `${n}: you feel better.`, `${n}: better days.`]),
   proofSub: (w, a, b) => `${w}: ${a} of 10 vs ${b} of 10.`,
-  growTiny: 'Tiny’s easy now. Full version?',
+  growTiny: 'Easy now. Back to full?',
   growMove: (t, b) => `${t} is easy now. Back to ${b}?`,
   auto: n => [`${n}: autopilot yet?`, `${n}: autopilot?`, 'Autopilot yet?'],
   lock: 'It’s yours now.',
