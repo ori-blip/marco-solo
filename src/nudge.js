@@ -40,9 +40,10 @@ export async function turnOff(secret) {
 }
 
 // Today's snapshot, so the cloud knows what to nudge (and stays quiet about what's done).
+// done(ok) feeds the data health alert (spec 5d rule 3b): ok = the cloud has this phone (ok: 1). Offline isn't a failure.
 let t;
-export function sync(secret, state) {
+export function sync(secret, state, done) {
   if (!cloudReady()) return;
   clearTimeout(t);
-  t = setTimeout(() => call({ secret, state }).catch(() => {}), 1500);
+  t = setTimeout(() => call({ secret, state }).then(j => done?.(j?.ok === 1), () => { if (navigator.onLine !== false) done?.(false); }), 1500);
 }

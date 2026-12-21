@@ -1,5 +1,5 @@
 ﻿// sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
-const CACHE = 'solo-20261218153652';
+const CACHE = 'solo-20261221024931';
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/works.js', 'src/habit.js',
   'src/nudge.js', 'src/config.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
@@ -32,7 +32,8 @@ const show = m => self.registration.showNotification(m.title || 'Marco', {
 });
 
 // A button on the nudge: keep the answer for the app, tell the cloud (so it stays quiet), and reply in Marco's voice.
-// action = "<kind>:<value>", e.g. "sleep:3", "day:1", "gut:1", "done:move", "later:move"
+// action = "<kind>:<value>", e.g. "sleep:3", "day:1", "gut:1", "done:move", "later:move", "on:<habit id>"
+// "on" = a cue push's On it (spec 2C): seen only. It logs nothing (the app only counts the day as not silent), no reply.
 self.addEventListener('notificationclick', e => {
   const n = e.notification, m = n.data || {};
   n.close();
@@ -52,6 +53,7 @@ self.addEventListener('notificationclick', e => {
       if (cfg?.fn) await fetch(cfg.fn, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ secret: cfg.secret, answer: ans }) });
     } catch {}
+    if (k === 'on') return;
     // A rough day: one more tap, only today.
     if (k === 'day' && v < 3) {
       return show({ title: 'Gut part of it?', body: 'Just curious. 1 tap.', tag: 'marco', day: m.day,

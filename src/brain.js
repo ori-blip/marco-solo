@@ -6,6 +6,7 @@
 //  - gut is only asked after a rough day, so it's reported as a count, never compared.
 //  - belly = a gut note from chat, any day (1 bad, 2 meh, 3 good + a few words). Too irregular for the stats: it goes
 //    in the day rows, with what was eaten that day and the day before, so Marco can spot food links himself.
+import { onDay, unsure, hkind, atOf, nameTime, setupFor } from './habit.js';
 const pad = n => String(n).padStart(2, '0');
 export const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 // The day starts at 4 AM (Ori, 2026-12-17): something ticked at 1 AM still counts for the day before.
@@ -166,12 +167,22 @@ export function patterns(S, keys, today, raw = false) {
   return hint ? [`[hint] ${one(hint.lever === 'sleep' ? SL : hint.lever.name, hint)}`] : [];
 }
 
-function streak(S, h) {
-  let n = 0; const d = dayNow();
-  if (!S.days[dk(d)]?.done?.[h.id]) d.setDate(d.getDate() - 1);   // today not done yet doesn't break it
-  while (S.days[dk(d)]?.done?.[h.id]) { n++; d.setDate(d.getDate() - 1); }
-  return n;
+// The card's honest stats (no streak: for by / no habits an unlogged night is unknown, not a break): total, best Mon-Sun week.
+function totals(S, h, today) {
+  const wk = {}; let n = 0;
+  for (const [k, D] of Object.entries(S.days)) if (k <= today && D?.done?.[h.id]) {
+    n++; const m = new Date(k + 'T12:00'); m.setDate(m.getDate() - (m.getDay() + 6) % 7); wk[dk(m)] = (wk[dk(m)] || 0) + 1;
+  }
+  return `total ${n}, best week ${Math.max(0, ...Object.values(wk))}`;
 }
+const kindOf = h => (['by', 'no'].includes(h.kind) ? h.kind : 'do');
+// The habit's plan, as set on the Add / Edit page (spec 5): when, the tiny version, the setup (and whether it's done);
+// and the review's state (spec 6): shrunk, locked in, paused.
+// The habit's memory (spec 5b: why, cue, tiny, ifThen, swap, setup), so the one chat knows every plan.
+const plan = h => [h.why && `why "${clean(h.why)}"`, h.cue && `when "${clean(h.cue)}"`, h.tiny && `tiny "${clean(h.tiny)}"`, h.ifThen && `if-then "${clean(h.ifThen)}"`,
+  h.swap && `then "${clean(h.swap)}"`, h.setup && `setup "${clean(h.setup)}" (${h.setupAt ? 'done' : 'not done yet'})`,
+  h.shrunk && 'shrunk (the tiny version is the daily ask)', h.lockedAt && 'locked in (on autopilot, no nudges)', h.paused && 'paused']
+  .filter(Boolean).map(x => ' ' + x).join(',');
 function weekCounts(S, h) {                                        // Mon-Sun: this week so far, last week
   const d = dayNow(), back = (d.getDay() + 6) % 7;
   const n = (from, len) => { let c = 0; for (let i = from; i < from + len; i++) { const x = new Date(d); x.setDate(d.getDate() - i); if (S.days[dk(x)]?.done?.[h.id]) c++; } return c; };
@@ -187,7 +198,7 @@ export function digest(S, now = new Date()) {
   const name = id => S.habits.find(h => h.id === id)?.name ?? (S.gone || []).find(g => g.id === id)?.name;
   const hs = S.habits.map((h, i) => h.check
     ? `h${i + 1}="${clean(h.name)}" (evening "how was today" check-in; it's logged with the day action, not done)`
-    : `h${i + 1}="${clean(h.name)}"${h.sub && h.sub !== 'Habit' ? ` (${clean(h.sub)})` : ''}: ${weekCounts(S, h)}, streak ${streak(S, h)}`);
+    : `h${i + 1}="${clean(h.name)}"${h.sub && h.sub !== 'Habit' ? ` (${clean(h.sub)})` : ''} [${kindOf(h)}]${plan(h)}: ${weekCounts(S, h)}, ${totals(S, h, today)}`);
   const todos = Object.entries(A.t).map(([a, id]) => `${a}="${clean(S.todos.find(t => t.id === id).name)}"`);
   const rows = keys.filter(k => k !== today && S.days[k]).map(k => {
     const D = S.days[k], ids = Object.keys(D.done || {}).filter(id => D.done[id]);
@@ -199,10 +210,10 @@ export function digest(S, now = new Date()) {
   const openNow = S.habits.filter(h => !h.check && !T.done?.[h.id]).map(h => A.hOf(h.id));
   const later = (T.skip || []).map(id => A.hOf(id)).filter(Boolean);
   const rough = keys.filter(k => k !== today && S.days[k]?.day === 1), gutYes = rough.filter(k => S.days[k].gut === 1).length;
-  const p = patterns(S, keys, today);
+  let p; try { p = patterns(S, keys, today); } catch { p = null; }              // a snag never stops the chat (spec 5d rule 4)
   return [
     `now ${today} ${WD[L.getDay()]}, clock ${pad(now.getHours())}:${pad(now.getMinutes())} (the day starts at 4 AM), voice=${S.spicy ? 'spicy' : 'nice'}${T.day === 1 ? ', TODAY IS A ROUGH DAY: be kind, no teasing' : ''}`,
-    `habits (${S.habits.length} of 6 max): ${hs.join(' · ')}`,
+    `habits (${S.habits.length} of 6 max; [do] = a thing they do, [by] = stop by a time, [no] = keep off it; for [by]/[no] an unticked day is unknown, never a miss): ${hs.join(' · ')}`,
     `today: sleep ${T.sleep ?? '?'}, day ${T.day ?? '?'}${T.gut != null ? `, gut ${T.gut}` : ''}${T.belly ? `, gut note ${T.belly.v}${T.belly.t ? ` "${clean(T.belly.t)}"` : ''}` : ''}; done ${Object.keys(T.done || {}).map(id => A.hOf(id)).filter(Boolean).join(' ') || 'nothing yet'}; open ${openNow.join(' ') || 'none'}${later.length ? `; tapped Later on ${later.join(' ')}` : ''}`,
     `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${num(f.kcal)} kcal ${num(f.p)}g protein`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
     `open to-dos in order: ${todos.length ? todos.join(' · ') : 'none'}`,
@@ -213,7 +224,7 @@ export function digest(S, now = new Date()) {
     `past days, newest first. s = sleep the night before (1 rough, 2 okay, 3 great), d = how the day went (same scale), f = food logged (kcal/protein g, only what was logged), g = after a rough day, was the gut part of it (1 yes, 0 no), b = gut note (1 bad, 2 meh, 3 good) with their words, ate[...] = foods logged that day (shown around bad or meh gut days); then habits ticked; "-" = app opened, nothing ticked. Days not listed = app not opened. Unticked can also mean forgot to tick.`,
     ...(rows.length ? rows : ['(none yet)']),
     `gut: part of ${gutYes} of ${rough.length} rough days; gut notes: ${(() => { const b = keys.filter(k => S.days[k]?.belly); return b.length ? `${b.length} (bad ${b.filter(k => S.days[k].belly.v === 1).length}, meh ${b.filter(k => S.days[k].belly.v === 2).length}, good ${b.filter(k => S.days[k].belly.v === 3).length})` : 'none yet'; })()}`,
-    `patterns (forward in time, one line per thing they can change; [strong] = probably real, [hint] = could be coincidence): ${p.length ? '\n' + p.join('\n') : 'not enough data yet'}`,
+    `patterns (forward in time, one line per thing they can change; [strong] = probably real, [hint] = could be coincidence): ${!p ? 'not available right now' : p.length ? '\n' + p.join('\n') : 'not enough data yet'}`,
   ].join('\n');
 }
 
@@ -243,14 +254,31 @@ export function insights(S, now = new Date()) {
     return { big: 'Worse', small: t.to === 'sleep' ? 'sleep' : 'days' };
   };
   const size = t => Math.abs(t.gap) / 2 * (t.to === 'day' ? 0.5 : 1);
+  // The Monday Proof (spec 6) in counts he can check against his own taps, out of 10: good nights (or days) on habit days vs
+  // other days; else fewer rough ones. { w, a, b } (a = habit days), or null when the rounded counts show no difference.
+  const proofOf = t => {
+    const yes = t.ks.filter(k => t.xf(k)), no = t.ks.filter(k => !t.xf(k)), ten = v => Math.round(v * 10), nt = t.to === 'sleep' ? 'nights' : 'days';
+    const good = t.to === 'sleep' ? goodN : v => v === 3, gw = ten(share(yes, k => good(t.yf(k)))), gn = ten(share(no, k => good(t.yf(k))));
+    if (gw > gn) return { w: `${t.to === 'sleep' ? (split === 3 ? 'Great' : 'Good') : 'Good'} ${nt}`, a: gw, b: gn };
+    const rw = ten(share(yes, k => t.yf(k) === 1)), rn = ten(share(no, k => t.yf(k) === 1));
+    return rw < rn ? { w: `Rough ${nt}`, a: rw, b: rn } : null;
+  };
   const habits = S.habits.filter(h => !h.check).map(h => {
     const links = real.filter(t => t.lever === h && (t.to === 'sleep' || t.to === 'day')).sort((a, b) => size(b) - size(a));
     const first = past.filter(k => D(k).done?.[h.id]).at(-1);                 // oldest day it was ticked
     const days = first ? past.filter(k => k >= first).length : 0;
+    // Nothing to compare (spec 5d rule 6): done on 95%+ or 5%- of its planned days over 21+ days, so there are no
+    // other days to compare with. flat = 'all' | 'none' (only for a habit with no proven link, and never while paused).
+    // 'none' only for a `do` habit: for `by` / `no` an unticked day is unknown, never a miss (2C).
+    const start = h.startedAt || first, span = start ? past.filter(k => k >= start) : [];
+    const planned = span.filter(k => onDay({ ...h, paused: false }, new Date(k + 'T12:00').getDay()));
+    const share = planned.length ? planned.filter(k => D(k).done?.[h.id]).length / planned.length : null;
+    const flat = !h.paused && !links.length && span.length >= NEED_DAYS && share != null
+      ? (share >= 0.95 ? 'all' : share <= 0.05 && hkind(h) === 'do' ? 'none' : null) : null;
     const helps = links.filter(t => t.gap > 0).map(t => t.to === 'sleep' ? 'better sleep' : 'better days');
     const hurts = links.filter(t => t.gap < 0).map(t => t.to === 'sleep' ? 'worse sleep' : 'worse days');
     return { id: h.id, name: h.name, proven: links.length > 0, good: links.length > 0 && links[0].gap > 0, to: links[0]?.to,
-      score: links.reduce((a, t) => a + size(t), 0), ...(links.length ? stat(links[0]) : {}), helps, hurts, days };
+      score: links.reduce((a, t) => a + size(t), 0), ...(links.length ? stat(links[0]) : {}), helps, hurts, days, prf: links.length ? proofOf(links[0]) : null, ...(flat ? { flat } : {}) };
   }).sort((a, b) => (b.proven - a.proven) || (b.score - a.score) || (b.days - a.days));
   const sd = real.find(t => t.lever === 'sleep' && t.to === 'day' && t.gap > 0);
   // Great nights -> good days: "8 of 10 times" when most are; otherwise how many times likelier ("2× more good days").
@@ -263,10 +291,208 @@ export function insights(S, now = new Date()) {
   return { habits, chain, days: past.length };
 }
 
+// ---------- the automatic review (design/solo/habit-lock-spec.md, section 6; build plan step 6) ----------
+// Fixed rules, no AI. Counted days: the last 14 days before today, on/after the plan's start (planAt, else startedAt),
+// planned for the habit, not before a resume. `do`: planned days he was active (a tap that day or a rating); an inactive
+// day is skipped, not failed. `by` / `no`: days with an answer (done or an explicit No); unknown days are skipped.
+// Rate = on-time dones / counted days (a Late done counts for Total, not here). A plan is judged with 10+ counted days.
+// Paused days never count (paused means off, not a miss).
+const addDays = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return dk(d); };
+export const daysFrom = (a, b) => (a ? Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5) : Infinity);
+export const active = D => !!D && (Object.keys(D.done || {}).some(id => D.done[id] && !D.bf?.[id]) || D.sleep != null || D.day != null);
+export const planFrom = h => h.planAt || h.startedAt || '';
+const weekOf = k => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dk(d); };
+export const mondayOf = weekOf;
+// One past day for the review: 'on' (done on time), 'late', 'miss' (an explicit No; for `do` a planned active day with no
+// done), or null (doesn't count). The add day only counts when done or with an explicit No (Day 1 may say "Rep 1 tomorrow.").
+export function dayOf(S, h, k, from = planFrom(h)) {
+  if ((from && k < from) || (h.missFrom && k < h.missFrom) || (h.paused && h.pausedAt && k >= h.pausedAt)) return null;
+  if (!h.goal && !onDay({ ...h, paused: false }, new Date(k + 'T12:00').getDay())) return null;
+  const D = S.days[k];
+  if (D?.done?.[h.id]) return D.late?.[h.id] ? 'late' : 'on';
+  if (D?.no?.[h.id]) return 'miss';
+  if (unsure(h) || k === h.startedAt) return null;
+  return active(D) ? 'miss' : null;
+}
+// The counted days over the n days before today: { on, late, n (counted), run (misses in a row, newest first) }.
+// Flexible habits (N a week): done days / (goal x active weeks), whole Mon-Sun weeks only: the n/7 weeks that end before
+// this week's Monday (this week isn't over, so its reps aren't owed yet; the same history scores the same any day of the
+// week). A week counts when it is all inside the plan (from, missFrom, no pause) and he was active (or answered) in it.
+// wk = how many weeks counted (flexible habits are judged on weeks, see judged()).
+export function counted(S, h, today, n = 14, from = planFrom(h)) {
+  if (h.goal) {
+    const mon = weekOf(today), plain = { ...h, goal: 0, days: 0 };
+    let on = 0, late = 0, cnt = 0, wk = 0;
+    for (let w = Math.ceil(n / 7); w >= 1; w--) {
+      const ks = []; for (let i = 0; i < 7; i++) ks.push(addDays(mon, -7 * w + i));
+      if (ks.some(k => (from && k < from) || (h.missFrom && k < h.missFrom) || (h.pausedAt && k >= h.pausedAt && h.paused))) continue;
+      let o = 0, l = 0, act = false;
+      for (const k of ks) { const s = dayOf(S, plain, k, from); if (s === 'on') o++; else if (s === 'late') l++; if (s || active(S.days[k])) act = true; }
+      if (!act) continue;
+      const a = Math.min(o, h.goal); on += a; late += Math.min(l, h.goal - a); cnt += h.goal; wk++;
+    }
+    return { on, late, n: cnt, run: 0, wk };
+  }
+  const keys = []; for (let i = n; i >= 1; i--) keys.push(addDays(today, -i));
+  let on = 0, late = 0, cnt = 0, run = 0, lead = true;
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const s = dayOf(S, h, keys[i], from); if (!s) continue;
+    cnt++; if (s === 'on') on++; else if (s === 'late') late++;
+    if (lead && s === 'miss') run++; else lead = false;
+  }
+  return { on, late, n: cnt, run };
+}
+export const rate = c => (c.n ? c.on / c.n : 0);
+// Enough data to judge a plan: 10+ counted days; a flexible habit: every whole week of the window counted (2 for the
+// 14-day review, 4 for the 28-day lock rule). early = the early Fix (spec 6.1): 4+ counted days, or 1 whole week.
+export const judged = (h, c, n = 14, early = false) => (h.goal ? c.wk >= (early ? 1 : Math.ceil(n / 7)) : c.n >= (early ? 4 : 10));
+// The Fix ladder (spec 6): the first rung at or after h.step that applies. 0 Set up, 1 Shrink, 2 Move, 3 Backup, 4 Pause.
+// Returns { step, setup | at, from } or null (step 5: nothing left, Marco stays quiet on it).
+export function rungOf(S, h, today) {
+  for (let s = Math.max(0, h.step | 0); s <= 4; s++) {
+    if (s === 0) {                                          // a better setup before a smaller ask
+      const list = setupFor(h);
+      let offer = h.setup && !h.setupAt ? h.setup : null;
+      if (!offer) { const i = h.setup ? list.indexOf(h.setup) : -1; offer = i >= 0 ? list[i + 1] : list.find(x => x !== h.setup); }
+      if (offer) return { step: 0, setup: offer };
+    } else if (s === 1) { if (!h.shrunk && (hkind(h) === 'do' || h.tiny)) return { step: 1 };
+    } else if (s === 2) {
+      const at = atOf(h), k = hkind(h);
+      if (k === 'by') { if (!h.moved && /\d/.test(h.name) && nameTime(h.name) != null && at != null) return { step: 2, at: (at + 30) % 1440, from: at }; }
+      else if (k === 'do') {
+        const t = []; for (let i = 1; i <= 14; i++) { const v = S.days[addDays(today, -i)]?.t?.[h.id]; if (Number.isFinite(v)) t.push(v); }
+        t.sort((a, b) => a - b);
+        const med = t.length ? Math.round((t.length % 2 ? t[(t.length - 1) / 2] : (t[t.length / 2 - 1] + t[t.length / 2]) / 2) / 15) * 15 % 1440 : null;
+        const wrapped = at == null ? null : (at < 240 ? at + 1440 : at), m2 = med == null ? null : (med < 240 ? med + 1440 : med);
+        if (med != null && (at == null || Math.abs(m2 - wrapped) >= 30)) return { step: 2, at: med, from: at, usual: true };
+        if (at != null) return { step: 2, at: (at + 60) % 1440, from: at };
+      }
+    } else if (s === 3) { if (!h.ifThen && h.tiny) return { step: 3 };
+    } else return { step: 4 };
+  }
+  return null;
+}
+// The lock rule (spec 6.4): Autopilot twice in a row, 80%+ over the last 28 days, 42+ days old, not shrunk or moved.
+export function lockOk(S, h, today) {
+  const c = counted(S, h, today, 28);
+  return (h.autoN | 0) >= 2 && !h.shrunk && !h.moved && daysFrom(h.startedAt, today) >= 42 && judged(h, c, 28) && rate(c) >= 0.8;
+}
+// The Monday item (spec 6): ONE for the whole app, the first match wins. I = insights() (for Proof).
+// fix (rate under 50%, plan 14+ days old, worst first) · proof (21+ days, a proven helpful link, once per habit) ·
+// grow (shrunk or moved, 80%+) · auto (21+ days, 50%+, asked every 2 weeks) · work (70%+). Middle (50-69%): nothing.
+export function monday(S, now = new Date(), I = null) {
+  const today = todayKey(now);
+  // A habit with no plan start (an old save, never ticked) is never judged on an endless age (app.js gives it a fresh plan).
+  const hs = S.habits.filter(h => !h.check && !h.paused && planFrom(h)).map(h => ({ h, c: counted(S, h, today), age: daysFrom(h.startedAt, today) }))
+    .map(x => ({ ...x, r: rate(x.c), ok: judged(x.h, x.c) }));
+  const fix = hs.filter(x => x.ok && !x.h.lockedAt && x.r < 0.5 && daysFrom(planFrom(x.h), today) >= 14 && rungOf(S, x.h, today)).sort((a, b) => a.r - b.r)[0];
+  if (fix) return { kind: 'fix', id: fix.h.id };
+  const ins = (I || insights(S, now)).habits;
+  for (const x of hs) {
+    const p = ins.find(y => y.id === x.h.id && y.good && y.prf);
+    if (!x.h.proofAt && x.age >= 21 && p) return { kind: 'proof', id: x.h.id, to: p.to, ...p.prf };
+  }
+  const grow = hs.find(x => x.ok && (x.h.shrunk || x.h.moved) && x.r >= 0.8);
+  if (grow) return { kind: 'grow', id: grow.h.id };
+  const auto = hs.find(x => x.ok && !x.h.lockedAt && !x.h.shrunk && !x.h.moved && x.age >= 21 && x.r >= 0.5 && daysFrom(x.h.autoAt, today) >= 14);
+  if (auto) return { kind: 'auto', id: auto.h.id };
+  const work = hs.filter(x => x.ok && x.r >= 0.7).sort((a, b) => b.r - a.r || !!a.h.lockedAt - !!b.h.lockedAt)[0];
+  if (work) {
+    const s = work.h.setupAt ? counted(S, work.h, today, 42, work.h.setupAt > planFrom(work.h) ? work.h.setupAt : planFrom(work.h)) : null;
+    return { kind: 'work', id: work.h.id, a: work.c.on, n: work.c.n, ...(s && s.n >= 4 ? { sa: s.on, sn: s.n } : {}) };
+  }
+  return null;
+}
+// An early Fix (spec 6.1), any day: the plan is 7-13 days old with 4+ counted days and at most 1 done ("Week 1 too big?"),
+// or 4 misses in a row. Once per plan (h.fixFor = the plan it was offered for); a new plan (Fix or Keep it) starts fresh.
+export function earlyFix(S, today) {
+  for (const h of S.habits) {
+    if (h.check || h.paused || h.lockedAt || !planFrom(h) || h.fixFor === planFrom(h)) continue;
+    const c = counted(S, h, today), age = daysFrom(planFrom(h), today);
+    const w1 = age >= 7 && age <= 13 && judged(h, c, 14, true) && c.on + c.late <= 1;
+    if ((w1 || c.run >= 4) && rungOf(S, h, today)) return { kind: 'fix', id: h.id, early: w1 ? 'w1' : 'm4' };
+  }
+  return null;
+}
+// Slip (spec 2G, 6): a locked habit with 2 misses within the last 7 days (since it locked). Returns those habits.
+// Never a paused one (paused means off). A flexible habit has no set days, so only an explicit No is a miss.
+export function slips(S, today) {
+  const miss = (h, k) => dayOf(S, h, k, h.lockedAt) === 'miss' && (!h.goal || !!S.days[k]?.no?.[h.id]);
+  return S.habits.filter(h => !h.check && !h.paused && h.lockedAt && (() => { let n = 0; for (let i = 1; i <= 7; i++) if (miss(h, addDays(today, -i))) n++; return n >= 2; })());
+}
+// "You're back" (spec 2H): after 3+ silent days (no open, no push answer). Habits with too few counted days in the last
+// 14 get a fresh plan (planAt = today). Returns the habits it reset.
+export function back(S, today) {
+  const out = S.habits.filter(h => { if (h.check) return false; return !judged(h, counted(S, h, today)); });
+  for (const h of out) h.planAt = today;
+  return out;
+}
+
+// ---------- the data health alert (spec 5d; build plan step 7) ----------
+// Runs on every open (app.js). Returns every alert that applies, in the spec's order; app.js shows one at a time, in
+// Marco's line, with one fix button and Later (24 h; a second Later on the same alert = 7 days, snoozed()).
+// env (what the phone knows outside S): backupAt (ms of the last backup, 0 = never), backupFails (tries failed in a row),
+// perm (notification permission), sub (push subscription: true / false / null = unknown).
+// S.health = { opens (the last days the app was opened), syncOk, syncFail { n, day }, brainErr, brainEmpty, later,
+//   shown { key, ses, tap } (the alert on screen in that open: ignored through the next open = Later, app.js checkup()) }.
+//  1 blind: habits ticked on 3+ of the last 4 days, no sleep or day rating on any of them (and none yet today).
+//  2 backup: the last backup 3+ days old although the app was opened on 2+ of those days, or the last 2 tries failed.
+//  3 blocked / nudge: nudges on, but notifications denied; or no subscription, or the nudge sync failed on 2+ days.
+//  4 brain: insights() threw, or returned nothing on 3 opens in a row with 21+ days of data.
+// Rules 5 (chat) and 6 (nothing to compare) live in chat.js and on What's working (insights().habits[i].flat).
+const isDay = k => typeof k === 'string' && /^\d{4}-\d\d-\d\d$/.test(k);
+const when = (k, today) => (daysFrom(k, today) < 7 ? WD[new Date(k + 'T12:00').getDay()] : new Date(k + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+export function health(S, today, env = {}) {
+  const out = [], H = S.health || {}, D = k => S.days?.[k];
+  const rated = X => X?.sleep != null || X?.day != null;
+  const ticked = X => !!X && Object.keys(X.done || {}).some(id => X.done[id] && !X.bf?.[id]);       // a real tap, not logged later
+  const last4 = [1, 2, 3, 4].map(i => addDays(today, -i)), tk = last4.filter(k => ticked(D(k)));
+  if (tk.length >= 3 && !tk.some(k => rated(D(k))) && !rated(D(today))) out.push({ key: 'blind', sub: `${last4.filter(k => !rated(D(k))).length} days, no ratings` });
+  const at = +env.backupAt || 0, bd = at ? todayKey(new Date(at)) : null;
+  const stale = bd && daysFrom(bd, today) >= 3 && (H.opens || []).filter(k => k > bd && k <= today).length >= 2;
+  if (stale || (env.backupFails | 0) >= 2) out.push({ key: 'backup', sub: bd ? `Last one: ${when(bd, today)}` : 'No backup yet' });
+  if (S.nudge?.on) {
+    if (env.perm === 'denied') out.push({ key: 'blocked', sub: 'Notifications blocked' });
+    else if (env.sub === false || (H.syncFail?.n | 0) >= 2) out.push({ key: 'nudge', sub: 'Setup failed' });
+  }
+  if (H.brainErr || (H.brainEmpty | 0) >= 3) out.push({ key: 'brain', sub: 'Your data is safe' });
+  return out;
+}
+// Later: hidden 24 h; the second Later on the same alert, 7 days. later = { key: { ts, n } }.
+export const snoozed = (S, key, now = Date.now()) => { const l = S.health?.later?.[key]; return !!l && now < l.ts + (l.n >= 2 ? 7 * 864e5 : 864e5); };
+// insights() returned nothing (no rows for the habits, or no days) although 21+ of the last 42 days have data.
+export function brainEmpty(S, I, today) {
+  const n = Object.keys(S.days || {}).filter(k => k < today && daysFrom(k, today) <= 42).length;
+  return n >= NEED_DAYS && (!I || !Array.isArray(I.habits) || !I.days || (S.habits.some(h => !h.check) && !I.habits.length));
+}
+
 // Repair saved data (old versions, a bad backup, a bad AI action): no NaN, no ghosts, nothing that can crash a screen.
 export function tidy(x) {
   const ok = (v, a, b) => Number.isInteger(+v) && +v >= a && +v <= b && v !== '' && v != null;
   x.habits = (Array.isArray(x.habits) ? x.habits : []).filter(h => h && h.id != null && String(h.name ?? '').trim()).slice(0, 6);
+  for (const h of x.habits) {                        // optional step-5 fields: resume day, pause day, the add minute
+    for (const f of ['missFrom', 'pausedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
+    if (h.addM != null && !(Number.isFinite(h.addM) && h.addM >= 0 && h.addM < 1680)) delete h.addM;
+    // the review's fields (spec 5, step 6): day keys, the ladder step 0-5, the Autopilot count
+    for (const f of ['planAt', 'setupAt', 'lockedAt', 'proofAt', 'autoAt', 'startedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
+    if (h.fixFor != null && typeof h.fixFor !== 'string') delete h.fixFor;
+    if (h.step != null && !(Number.isInteger(h.step) && h.step >= 0 && h.step <= 5)) delete h.step;
+    if (h.autoN != null && !(Number.isInteger(h.autoN) && h.autoN >= 0)) delete h.autoN;
+  }
+  // the data health (spec 5): all optional; anything broken is dropped, never a crash
+  if (x.seen != null && !isDay(x.seen)) delete x.seen;
+  if (x.health != null && (typeof x.health !== 'object' || Array.isArray(x.health))) delete x.health;
+  if (x.health) {
+    const H = x.health;
+    if (H.opens != null) { if (Array.isArray(H.opens)) H.opens = H.opens.filter(isDay).slice(-10); else delete H.opens; }
+    for (const f of ['syncOk', 'brainErr']) if (H[f] != null && !isDay(H[f])) delete H[f];
+    if (H.syncFail != null && !(typeof H.syncFail === 'object' && Number.isInteger(H.syncFail.n) && isDay(H.syncFail.day))) delete H.syncFail;
+    if (H.brainEmpty != null && !(Number.isInteger(H.brainEmpty) && H.brainEmpty >= 0)) delete H.brainEmpty;
+    if (H.later != null && (typeof H.later !== 'object' || Array.isArray(H.later))) delete H.later;
+    if (H.shown != null && !(typeof H.shown === 'object' && typeof H.shown.key === 'string' && typeof H.shown.ses === 'string' && (H.shown.tap == null || H.shown.tap === 1))) delete H.shown;
+    for (const [k, l] of Object.entries(H.later || {})) if (!l || !Number.isFinite(l.ts) || !Number.isInteger(l.n)) delete H.later[k];
+  }
+  for (const f of ['mon', 'back', 'note']) if (x[f] != null && (typeof x[f] !== 'object' || Array.isArray(x[f]) || !/^\d{4}-\d\d-\d\d$/.test(x[f].day))) delete x[f];
   x.todos = (Array.isArray(x.todos) ? x.todos : []).filter(t => t && t.id != null && String(t.name ?? '').trim());
   const days = {};
   for (const [k, D] of Object.entries(x.days && typeof x.days === 'object' ? x.days : {})) {
@@ -275,6 +501,7 @@ export function tidy(x) {
     for (const f of ['sleep', 'day']) if (D[f] != null) { if (ok(D[f], 1, 3)) D[f] = +D[f]; else delete D[f]; }
     if (D.gut != null) { if (ok(D.gut, 0, 1)) D.gut = +D.gut; else delete D.gut; }
     if (D.food != null && !Array.isArray(D.food)) delete D.food;
+    for (const f of ['t', 'late', 'no', 'bf']) if (D[f] != null && (typeof D[f] !== 'object' || Array.isArray(D[f]))) delete D[f];   // tap minute, late done, explicit No, logged later
     days[k] = D;
   }
   x.days = days; return x;

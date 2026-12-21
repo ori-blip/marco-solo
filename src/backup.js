@@ -9,7 +9,7 @@ const hash = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc
 const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
 const b64 = b => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const LAST = 'solo-backup-at', SIG = 'solo-backup-sig';
+const LAST = 'solo-backup-at', SIG = 'solo-backup-sig', FAIL = 'solo-backup-fail';
 
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';                   // no 0/O, 1/I/L: easy to read out
 export const newCode = () => { const r = crypto.getRandomValues(new Uint8Array(20)); return [...r].map(b => ABC[b % 31]).join('').replace(/(.{5})(?!$)/g, '$1-'); };
@@ -29,15 +29,25 @@ const call = async (body, apikey) => {
 };
 
 export const lastBackup = () => +localStorage.getItem(LAST) || 0;
+// Tries that failed in a row (the data health alert, spec 5d rule 2: "the last 2 tries failed"). Offline doesn't count:
+// the app works offline by design, and 3+ days without a backup is caught by the age rule.
+export const fails = () => +localStorage.getItem(FAIL) || 0;
 
-export async function push(S, apikey) {
-  if (!FN_BACKUP || !codeOk(S.bk)) return;
-  const text = JSON.stringify(S), sig = hex(await hash(JSON.stringify({ ...S, seen: 0 })));
-  if (sig === localStorage.getItem(SIG)) return;                  // nothing real changed (just opened): don't overwrite
-  const { id, key } = await keys(S.bk), iv = crypto.getRandomValues(new Uint8Array(12));
-  const box = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(text)));
-  await call({ put: { id, blob: b64(iv) + '.' + b64(box) } }, apikey);
-  localStorage.setItem(LAST, String(Date.now())); localStorage.setItem(SIG, sig);
+// force = "Back up now": send even when nothing changed since the last backup.
+export async function push(S, apikey, force = false) {
+  if (!FN_BACKUP || !codeOk(S.bk)) return false;
+  try {
+    const text = JSON.stringify(S), sig = hex(await hash(JSON.stringify({ ...S, seen: 0, health: 0 })));   // opens / alerts aren't a change
+    if (!force && sig === localStorage.getItem(SIG)) return true;   // nothing real changed (just opened): don't overwrite
+    const { id, key } = await keys(S.bk), iv = crypto.getRandomValues(new Uint8Array(12));
+    const box = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(text)));
+    await call({ put: { id, blob: b64(iv) + '.' + b64(box) } }, apikey);
+    localStorage.setItem(LAST, String(Date.now())); localStorage.setItem(SIG, sig); localStorage.removeItem(FAIL);
+    return true;
+  } catch (e) {
+    if (navigator.onLine !== false) localStorage.setItem(FAIL, String(fails() + 1));
+    throw e;
+  }
 }
 
 // Returns { state, at } or throws 'none' (no backup for that code) / 'bad' (couldn't open it) / network errors.
