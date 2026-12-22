@@ -91,7 +91,7 @@ export function badDay(name) {
     const t = s.slice(0, m.index) + '1 ' + w + s.slice(m.index + m[0].length);
     if (t.length <= 30) return t;
   }
-  return '2 minutes';
+  return '';   // no amount to shrink (Tefillin, Gym): no made-up "2 minutes" (Ori, 2026-12-21)
 }
 export const autoTiny = t => /^clean till (morning|lunch|evening)$/i.test(String(t ?? '').trim());
 // Vague wishes (5b, no AI): no digit, a vague word, and no stop word ("No dairy", "Quit sugar" are clear `no` habits).
@@ -154,7 +154,6 @@ export function planLine(h) {
   if (h.paused) return 'Paused';
   const tiny = String(h.tiny ?? '').trim(), when = cueText(h), parts = [];
   if (when && !(tiny && tiny.toLowerCase().includes(when.toLowerCase()))) parts.push(when);
-  if (tiny) parts.push(`bad day: ${lc1(tiny)}`);
   if (!every(h)) parts.push(scheduleText(h));
   return parts.join(' · ') || 'Anytime';
 }

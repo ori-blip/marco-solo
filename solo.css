@@ -305,3 +305,6 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 .se.edit .whn,.se.edit .pfs,.se.edit .flex{margin-top:auto}.se.edit .flex{margin-bottom:auto}
 /* Ori, 2026-12-21: selected days in lavender (things you change). */
 .se .dz input:checked + label{background:#C3B1FF;color:#1B1426}
+
+/* Ori, 2026-12-21: the grey line (Daily, Weekdays) sits at the bottom of every tile */
+.tile{display:flex;flex-direction:column}.tile .ring{flex:none}.tile span{margin-top:auto;padding-top:2px}

@@ -47,7 +47,7 @@ function fixHabit(h, first = {}) {
 }
 { const first = {}; for (const k of Object.keys(S.days).sort()) for (const id in S.days[k].done) first[id] ??= k;
   S.habits.forEach(h => fixHabit(h, first));
-  S.habits.forEach(h => { if (!h.check && hkind(h) === 'do' && !h.tiny) h.tiny = badDay(h.name); }); }   // older habits get their bad day too
+  S.habits.forEach(h => { if (h.check || hkind(h) !== 'do') return; if (h.tiny === '2 minutes' && !badDay(h.name)) delete h.tiny; if (!h.tiny && badDay(h.name)) h.tiny = badDay(h.name); }); }   // older habits get their bad day too
 // A new habit (Add page, chat): kind from the name, the plan starts today. A `by` / `no` habit gets its first setup template
 // (spec 2A): the home item offers it once on the add day ("Make 8pm easy?"), plus one return. No template = no setup.
 // The bad-day test (spec 0): a `no` habit always has a tiny, "Clean till {moment}", evening when no moment was picked
@@ -56,7 +56,7 @@ function newHabit(name, plan = {}) {
   const h = { id: uid(), name, sub: 'Habit', kind: kindOf(name), startedAt: todayKey(), planAt: todayKey(), addM: mins(), ...plan };
   if (unsure(h) && !h.setup) { const s = setupFor(h)[0]; if (s) h.setup = s; }
   if (hkind(h) === 'no' && !h.tiny) h.tiny = cleanTill('Evening');
-  else if (hkind(h) === 'do' && !h.tiny) h.tiny = badDay(name);
+  else if (hkind(h) === 'do' && !h.tiny && badDay(name)) h.tiny = badDay(name);
   return h;
 }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -464,6 +464,8 @@ function focus(k = todayKey()) {
 // ---------- pieces ----------
 const svg = (d, c = 'rgba(246,238,243,.9)', s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const HEART = '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>';
+// A tile name on two lines breaks between phrases, not inside one (Ori, 2026-12-21): "by 11pm" and "10 pages" stay together.
+const glue = n => n.replace(/\b(by|at|before|after|until|till) (\d)/gi, '$1\u00a0$2').replace(/(\d[\d,.:]*(?:[ap]m)?) (?=[A-Za-z])/gi, '$1\u00a0');
 const iconOf = h => {
   const k = h.icon || ICON_WORDS.find(([re]) => re.test(h.name))?.[1];
   if (k === 'heart') return svg(HEART);
@@ -602,9 +604,9 @@ function home() {
     const at = hkind(h) === 'no' ? null : atOf(h), when = h.cue && !/^\d/.test(h.cue) && at != null ? esc(h.cue) : at != null ? `At ${atText(at)}` : '';
     const line = h.paused ? 'Paused' : h.lockedAt ? 'Locked in' : rest && !h.goal ? 'Rest day'
       : wc ? (h.goal ? `<em>${wc}</em>/${h.goal} this week` : `<em>${wc}</em> this week`)
-      : when || tileSched(h);
+      : (at != null && nameTime(h.name) === at ? '' : when) || tileSched(h);   // the time is in the name: say it once (Ori, 2026-12-21)
     return `<div class="tile${ok ? ' ok' : ''}${rest ? ' rest' : ''}" data-act="habit" data-id="${h.id}" role="button">
-      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${esc(h.name)}</b><span>${line}</span></div>`;
+      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${line}</span></div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
   // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
@@ -1129,7 +1131,7 @@ function saveForm(f) {
     // No Tiny / Setup rows on Edit any more (Ori, 2026-12-21): they're kept; a `no` habit's moment still renames its bad day.
     if (oldName !== v && (hkind(x) !== oldKind || x.tiny === badDay(oldName))) delete x.tiny;   // an automatic step follows the name
     if (hkind(x) === 'no' && (!x.tiny || autoTiny(x.tiny))) x.tiny = cleanTill(MOMENT.find(([l]) => l === x.cue)?.[0] || 'Evening');
-    else if (hkind(x) === 'do' && (!x.tiny || autoTiny(x.tiny))) x.tiny = badDay(x.name);
+    else if (hkind(x) === 'do' && (!x.tiny || autoTiny(x.tiny))) { if (badDay(x.name)) x.tiny = badDay(x.name); else delete x.tiny; }
     let setup = x.setup ?? '';
     // An untouched setup that was a template follows the new name and time ("Alarm 8pm" → "Alarm 9pm"; none = none).
     if (setup && setup === x.setup && !x.setupAt && old.includes(setup)) { const now = setupFor(x); setup = now[old.indexOf(setup)] ?? now[0] ?? ''; }
@@ -1213,8 +1215,8 @@ function act(a, el) {
       break;
     }
     case 'sudone': if (itemUnseen()) return; if (h) { h.setupAt = todayKey(); joy(); toast(`Set. ${cap(cueWord(h))} just got easier.`); } break;
-    case 'bday': if (h) sheet(`<h3>On a bad day</h3><input id="bdv" maxlength="30" autocomplete="off" value="${esc(h.tiny ?? '')}" placeholder="${esc(badDay(h.name))}"><div class="acts"><div class="pri" data-act="bdsave" data-id="${h.id}" role="button">Save</div></div><div class="lnk" data-act="close" role="button">Close</div>`); return;
-    case 'bdsave': if (h) { const v = oneLine(document.getElementById('bdv')?.value ?? '', 30); h.tiny = v || badDay(h.name); closeSheet(); toast('Got it. Bad days: ' + lc(h.tiny) + '.'); } break;
+    case 'bday': if (h) sheet(`<h3>On a bad day</h3><input id="bdv" maxlength="30" autocomplete="off" value="${esc(h.tiny ?? '')}" placeholder="${esc(badDay(h.name) || 'The smallest version')}"><div class="acts"><div class="pri" data-act="bdsave" data-id="${h.id}" role="button">Save</div></div><div class="lnk" data-act="close" role="button">Close</div>`); return;
+    case 'bdsave': if (h) { const v = oneLine(document.getElementById('bdv')?.value ?? '', 30); if (v || badDay(h.name)) h.tiny = v || badDay(h.name); else delete h.tiny; closeSheet(); if (h.tiny) toast('Got it. Bad days: ' + lc(h.tiny) + '.'); } break;
     case 'sulater': if (itemUnseen()) return; if (h) D.skip = [...D.skip.filter(i => i !== SU(h)), SU(h)]; break;
     case 'lnyes': case 'lnno': if (itemUnseen() || !h || id !== queue()[0]?.h?.id) return; lastNight([h], a === 'lnyes'); break;   // "Last night?" Yes · No
     case 'lnall': { if (itemUnseen()) return; const u = unknownY(); if (u.length) lastNight(u, true); break; }  // "all kept?" Yes: every one, 1 tap
