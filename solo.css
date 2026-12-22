@@ -312,3 +312,5 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 .tile b{font-variant-numeric:normal}
 /* Ori, 2026-12-21: 2px more room for names in the 3-column tiles, so "Read 10 pages" fits one line */
 .V3 .hab .tile{padding-left:10px;padding-right:10px}
+/* Ori, 2026-12-21: every tile row the same height */
+.V3 .hab{grid-auto-rows:1fr}
