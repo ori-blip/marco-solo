@@ -1,5 +1,5 @@
 ﻿// sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
-const CACHE = 'solo-20261222092704';
+const CACHE = 'solo-20261222103207';
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/works.js', 'src/habit.js',
   'src/nudge.js', 'src/config.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
@@ -24,7 +24,8 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch { m = { title: 'Marco', body: e.data?.text() }; }
-  e.waitUntil(show(m));
+  // Also check for a newer sw.js, so a fix to how nudges look reaches the phone without opening the app first.
+  e.waitUntil(Promise.all([show(m), self.registration.update().catch(() => {})]));
 });
 // Android puts the title on one line with the site name (ori-blip.github.io), so a habit's name was cut to "Put on Teâ€¦".
 // The title is just Marco; the message (habit name first) goes in the body, which has the whole width (Ori, 2026-12-21).
@@ -40,7 +41,7 @@ const fit = (t, b) => {
   return out;
 };
 const show = m => self.registration.showNotification('Marco', {
-  body: fit((m.title || '').replace(/^Marco$/, ''), m.body || ''), tag: m.tag || 'marco', renotify: true, badge: 'icons/badge-96.png',
+  body: fit((m.title || '').replace(/^Marco$/, ''), m.body || ''), tag: m.tag || 'marco', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
   actions: m.actions || [], data: m,
 });
 
