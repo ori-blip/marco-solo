@@ -21,7 +21,7 @@ const fresh = () => ({
   spicy: true,
   habits: [
     { id: 'move', name: 'Move', sub: 'Cardio or lifting', icon: 'gym' },
-    { id: 'feel', name: 'Feel', sub: 'How was today?', icon: 'heart', check: true },   // = the evening check-in
+    { id: 'feel', name: 'Feel', sub: 'How did your day go?', icon: 'heart', check: true },   // = the evening check-in
     { id: 'off', name: 'Screens off', sub: 'Phone away by 10 PM', icon: 'moon' },
   ],
   v: 1, todos: [], days: {}, seen: null, secret: uid(), notes: [], gone: [],
@@ -481,7 +481,7 @@ const ASKBAR = `<div class="askbar" data-act="chat" role="button">Ask Marco anyt
 const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
 const ASK = {
   sleep: { t: 'How’d you sleep?', s: 'Morning check-in', o: [['😴', 'Rough'], ['😐', 'Okay'], ['😎', 'Great']] },
-  day: { t: 'How was today?', s: 'Evening check-in', o: [['😖', 'Rough'], ['😐', 'Meh'], ['😎', 'Good']] },
+  day: { t: 'How did your day go?', s: 'Evening check-in', o: [['😖', 'Rough'], ['😐', 'Meh'], ['😎', 'Good']] },
   gut: { t: 'Gut part of it?', s: 'Just curious', o: [['👍', 'Yes'], ['👎', 'No']] },
 };
 
@@ -505,12 +505,12 @@ function burst(big = false) {
 // Home (LOCKED 2026-12-18, design/solo/home-c-middle.png, right): today's check-in as a soft pill on Marco's line
 // (the day's answer once given, else last night's sleep; tap to change), and one "What's working" card, only when proven.
 // One question at a time (Ori, 2026-12-21): until 6pm the pill is about last night's sleep, from 6pm about today. Unanswered,
-// it asks ("How was today?", in the due colour); answered, it shows the answer. A tap opens just that one question.
+// it asks ("How did your day go?", in the due colour); answered, it shows the answer. A tap opens just that one question.
 const EVE = 18 * 60;
 function checkPill() {                                   // answered = gone until the next question (Ori, 2026-12-21)
   const D = day(), k = D.day != null || mins() >= EVE ? 'day' : 'sleep';
   if (D[k] != null) return '';
-  return `<span class="pill${k === 'day' ? ' due' : ''}" data-act="ask" data-k="${k}" role="button">🙂 ${ASK[k].t}</span>`;
+  return `<span class="pill${k === 'day' ? ' due' : ''}" data-act="ask" data-k="${k}" role="button">🙂 ${ASK[k].p ?? ASK[k].t}</span>`;
 }
 function worksCard() {
   if (S.habits.filter(h => !h.check).length === 0) return '';
@@ -569,12 +569,14 @@ function home() {
       acts = `<div class="pri" data-act="sudone" data-id="${now.h.id}" role="button">Did it</div><div class="lt" data-act="sulater" data-id="${now.h.id}" role="button">Later</div>`;
     } else {
       if (now.type === 'gut') { const [e, w] = ASK.day.o[D.day - 1]; title = `${w} day. Gut part of it?`; sub = `<span class="chip">${e} ${w}, saved</span> · 1 more tap`; }
-      else { title = ASK[now.type].t; sub = `<b>${ASK[now.type].s}</b> · 1 tap`; }
+      else { title = ASK[now.type].t; sub = `<b>${ASK[now.type].why ?? ASK[now.type].s}</b> · 1 tap`; }   // the day: what it asks and why (Ori, 2026-12-21)
       acts = picks(now.type);
     }
   } else if ((miss = missLine())) {                      // "Missed one. Tonight counts." No sub of its own: the yellow subline stays
-    title = esc(missText(miss)); sub = left;
-    if (miss.n >= 2 && hkind(miss.h) !== 'no') { bd = miss.h.id; sub = '<b>Small still counts. I’m with you.</b>'; }
+    // The sub names the habit it's about (Ori, 2026-12-21: "which habit?"), with the count when both fit on one line.
+    const nm = shortName(miss.h), cnt = left.replace(/<[^>]+>/g, '');
+    title = esc(missText(miss)); sub = `${esc(nm)}${(nm + ' · ' + cnt).length <= 34 ? ' · ' + left : ''}`;
+    if (miss.n >= 2 && hkind(miss.h) !== 'no') { bd = miss.h.id; if (bad(miss.h)) sub = '<b>Small still counts. I’m with you.</b>'; }
   } else if (ann) {
     title = `${esc(ann.name)} is working`; l2 = ' ok" data-act="ww" role="button';
     sub = `${ann.to === 'sleep' ? 'You sleep better after it' : 'Your days go better'} · <span class="lav">See why ›</span>`;
@@ -742,7 +744,7 @@ function settings() {
     <div class="set"><b>Phone check-ins<i class="sub soft">Max 3 a day</i></b>${cloud
       ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
       : '<span class="soft">Coming soon</span>'}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
-    ${cloud && S.nudge.on ? `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label><label><span>💪</span>Habit reminder${timeSel('mid', 660, 900)}</label><label><span>🌙</span>How was today?${timeSel('eve', 1080, 1290)}</label></div>` : ''}
+    ${cloud && S.nudge.on ? `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label><label><span>💪</span>Habit reminder${timeSel('mid', 660, 900)}</label><label><span>🌙</span>How did your day go?${timeSel('eve', 1080, 1290)}</label></div>` : ''}
     
     <div class="set" data-act="backup" role="button"><b>Backup<i class="sub soft">${backedUp()}</i></b><span class="go">Your code</span></div>
     <div class="lnk" data-act="close" role="button">Close</div>`);
