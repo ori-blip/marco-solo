@@ -19,6 +19,29 @@
 </head>
 <body>
   <div id="app"></div><div id="sheet" hidden><div class="sh"></div></div>
+  <script>
+    // Phones that installed Solo before 2026-12-24 (or the old Marco app) swap single files on an update. Cut short, two versions
+    // are mixed and home (.V3) never comes: throw those old files away and start whole, or say what's missing. Without such old
+    // files this does nothing. Newer versions are always kept whole (sw.js), so it can go once Eytan has been switched and both
+    // phones have opened the new Solo.
+    (() => {
+      const app = document.getElementById('app'), started = () => app.querySelector('.V3'), old = /marco-app/.test(location.pathname) ? /^marco-/ : /^solo-(v1|\d+)$/;
+      const mend = async () => {
+        const kept = (await caches.keys()).filter(k => old.test(k)); if (started() || !kept.length) return;
+        try {
+          if (sessionStorage.mended || !(await fetch('sw.js', { method: 'HEAD', cache: 'no-store' })).ok) throw 0;
+          sessionStorage.mended = 1; for (const k of kept) await caches.delete(k);
+          location.reload();
+        } catch {
+          app.innerHTML = '<p class="half" style="position:fixed;inset:0;margin:0;display:grid;place-items:center;background:#120B11;color:rgba(255,255,255,.75);font:500 17px Inter,sans-serif">Almost updated. Open me once online.</p>';
+          addEventListener('online', () => { if (!started()) location.reload(); });
+        }
+      };
+      addEventListener('error', e => { if (e.target === window || e.target.tagName === 'SCRIPT') setTimeout(mend, 800); }, true);
+      addEventListener('load', () => setTimeout(mend, 1500));
+      navigator.serviceWorker?.addEventListener('controllerchange', () => { if (!started()) location.reload(); });
+    })();
+  </script>
   <script type="module" src="src/app.js"></script>
 </body>
 </html>

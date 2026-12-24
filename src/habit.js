@@ -70,6 +70,7 @@ export const kindOf = (name, at) => {
 };
 // The habit's time (the When row's `at`, else the time in its name), minutes from midnight or null.
 export const atOf = h => (Number.isFinite(h?.at) ? h.at : nameTime(h?.name));
+export const cut = (s, n) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');      // never through the middle of an emoji
 // Times print like the cue: "8pm", "8:30" (atText); "8", "8:30" for "By 8" (atShort).
 const hm = m => { m = ((m % 1440) + 1440) % 1440; return [Math.floor(m / 60), m % 60]; };
 export const atText = m => { const [h, mm] = hm(m); return mm ? `${h % 12 || 12}:${pad(mm)}` : `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`; };
@@ -182,11 +183,12 @@ function bestWeek(list) {
 
 // The habit card (openCard): name, schedule, Total / Best week / This month, the month, one main action + Edit.
 // late = a `by` habit tapped 30+ min after its deadline: the action row asks "By 8" · "Late" (honest logging, spec 2C).
-export function cardHtml(h, S, today, { icon, pick, late }) {
+// can(date) = this day can still be ticked (a linked Marco takes today and yesterday); no = why today can't ("3/3 this week").
+export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '' }) {
   const list = states(h, S, today), last = list[list.length - 1], tk = dk(today);
   const total = Object.entries(S.days).filter(([k, D]) => k <= tk && D?.done?.[h.id]).length;
   // Forgot a day (Ori, 2026-12-18): tap one of the last 7 days, then confirm with the main button ("Mark Tue").
-  const past = h.paused ? [] : list.slice(-8, -1), sel = past.find(x => x.date === pick), selOn = sel?.state === 'done';
+  const past = h.paused ? [] : list.slice(-8, -1).filter(x => can(x.date)), sel = past.find(x => x.date === pick), selOn = sel?.state === 'done';
   const dname = x => x === list[list.length - 2] ? 'yesterday' : x.d.toLocaleDateString('en-US', { weekday: 'short' });
   const month = list.filter(x => x.d.getMonth() === today.getMonth() && x.d.getFullYear() === today.getFullYear());
   const counted = month.filter(x => x.state === 'done' || x.state === 'missed');
@@ -206,6 +208,7 @@ export function cardHtml(h, S, today, { icon, pick, late }) {
     ? `<button class="btn2" data-act="cby" data-id="${h.id}">By ${atShort(by)}</button><button class="btn2" data-act="clate" data-id="${h.id}">Late</button>`
     : sel ? `<button class="btn2${selOn ? '' : ' main'}" data-act="${selOn ? 'cyundo' : 'cydone'}" data-id="${h.id}" data-k="${sel.date}">${selOn ? 'Undo' : 'Mark'} ${dname(sel)}</button>`
     : last.state === 'done' ? `<button class="btn2" data-act="undo" data-id="${h.id}">Undo today</button>`
+    : no ? `<button class="btn2 no" disabled>${esc(no)}</button>`
     : `<button class="btn2 main" data-act="cdone" data-id="${h.id}">Mark done</button>`;
   return `<div class="dim" data-act="cclose"></div><div class="open2" role="dialog">
     <div class="hd"><div><h4>${esc(h.name)}</h4><div class="soft sub2 plan" data-act="hedit" data-id="${h.id}" role="button" aria-label="Change the plan"><span>${esc(planLine(h))}</span><i>›</i></div></div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
@@ -253,12 +256,12 @@ const MORE_WORDS = [[/tefill?in|daven|shul|torah|shabbat|shema|siddur|mezuzah|ko
   [/journal|write|writing|diary/i, 'pen'], [/call|text|family|friend|mom|dad|parents/i, 'chat'], [/laptop|computer|claude|\bwork\b|code|focus|deep|email|inbox/i, 'laptop'],
   [/music|guitar|piano|sing|practi[cs]e/i, 'music'], [/money|budget|save|saving|spend/i, 'wallet'], [/outside|sunlight|daylight|\bsun\b/i, 'sun'], [/^move|cardio|sport|active|\bmove\b/i, 'pulse'],
   [/floss|teeth|brush|skin|shower|bath|self.?care/i, 'sparkle'],
-  [/clean|tidy|dishes|laundry|chores?/i, 'broom']];
+  [/clean|tidy|dishes|laundry|chores?/i, 'broom'], [/creatine|magnesium|omega.?3|fish oil|collagen|melatonin|probiotic/i, 'pill']];
 const SVG = (d, col) => `<svg viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 // The best icon path for a habit name, or '' for none.
 export function iconPath(name) {
   const n = String(name || ''), m = MORE_WORDS.find(([re]) => re.test(n))?.[1];
-  if (m) return MORE[m];
+  if (m) return MORE[m] || ICONS[m];
   const k = ICON_WORDS.find(([re]) => re.test(n))?.[1]; return k ? ICONS[k] : '';
 }
 export function formIcon(name) {

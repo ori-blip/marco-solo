@@ -17,6 +17,7 @@ body{padding:0 16px}
 .todo b{flex:1;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .todo .more{flex:none;font-size:13px;font-weight:600;color:rgba(246,238,243,.75);padding:6px 10px;margin-right:-6px;border-radius:12px;background:rgba(246,238,243,.08)}
 .sh .todo{margin-top:0}
+.todo .tm{flex:none;font-size:13px;font-weight:600;color:rgba(246,238,243,.75)}
 /* v3 */
 .V3 .mw{position:relative;left:auto;top:auto;flex:none;width:min(212px,27vh);height:min(212px,27vh);margin:0 auto}
 .V3 .msh{left:28%;top:91%;width:44%}
@@ -119,8 +120,8 @@ body{max-width:430px;margin:0 auto}
 .ch-m{max-width:82%;padding:11px 14px;border-radius:20px;font-size:16px;line-height:1.38;user-select:text;-webkit-user-select:text}
 .ch-me{align-self:flex-end;background:#C3B1FF;color:#1A1420;border-bottom-right-radius:6px}
 .ch-mc{align-self:flex-start;background:rgba(246,238,243,.08);border-bottom-left-radius:6px}
-.ch-err{color:rgba(246,238,243,.75)}
-.ch-tag{display:block;width:max-content;margin-top:8px;padding:5px 10px;border-radius:12px;background:rgba(76,201,154,.18);color:#7FDDB8;font-size:13px;font-weight:600}
+.ch-mc.ch-err{color:rgba(246,238,243,.75)}
+.ch-tag{display:block;width:max-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;line-height:1.3;margin-top:8px;padding:5px 10px;border-radius:12px;background:rgba(76,201,154,.18);color:#7FDDB8;font-size:13px;font-weight:600}
 .ch-hint{display:block;margin-top:6px;font-size:13px;color:rgba(246,238,243,.6)}
 .ch-dots{display:flex;gap:5px;padding:16px}.ch-dots i{width:7px;height:7px;border-radius:50%;background:rgba(246,238,243,.5);animation:chd 1s infinite}
 .ch-dots i:nth-child(2){animation-delay:.15s}.ch-dots i:nth-child(3){animation-delay:.3s}
@@ -314,3 +315,11 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 .V3 .hab .tile{padding-left:10px;padding-right:10px}
 /* Ori, 2026-12-21: every tile row the same height */
 .V3 .hab{grid-auto-rows:1fr}
+/* Settings > Your Marco (the linked gadget) and the days Marco can't take */
+.gt{display:flex;align-items:center;gap:8px}.gt i{font-style:normal;color:rgba(246,238,243,.75);font-size:14px}
+.gt select{appearance:none;background:rgba(255,255,255,.07);border:0;border-radius:10px;color:#C3B1FF;font:600 15px Inter,system-ui;padding:8px 10px;text-align:center}
+.set input[type=range]{width:52%;height:28px;accent-color:#C3B1FF;background:none}
+.set .sub.soft+*{flex:none}
+.klink{color:#C3B1FF;font-weight:600;text-decoration:none}
+.btn2.no{opacity:1;color:rgba(246,238,243,.75);background:rgba(255,255,255,.05)}
+

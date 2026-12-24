@@ -8,3 +8,5 @@ export const CLOUD = {
 export const FN = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-nudges` : '';
 export const FN_BACKUP = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-backup` : '';
 export const FN_CHAT = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-chat` : '';
+// Linking a real Marco (solo/PLAN-marco-mode.md). Off = nobody sees any of it and none of it runs. On at the switch (step 5).
+export const LINK = false;

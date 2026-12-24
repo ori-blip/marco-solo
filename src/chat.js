@@ -14,7 +14,9 @@
 // habit even if another chat opened meanwhile; Back partway, then "Ask Marco anything" resumes the shaping while its chips
 // are live; Back at the setup step counts as Later; the setup question gets its own line; taps on chips drawn under 400 ms
 // ago are ignored (a double tap never hits the next row).
-import { FN_CHAT } from './config.js';
+// A phone linked to a real Marco brings its own Claude key (Ori, 2026-12-23): Ori's credit is never used for it, so without a
+// key the chat is off and says where to add one. The key lives only in KEYS below: not in the app's data, never in a backup.
+import { FN_CHAT } from './config.js'; import { cut } from './habit.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BACK = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
@@ -22,7 +24,22 @@ const SEND = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
 const CAM = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`;
 // Chat failing (spec 5d rule 5, only inside chat): "Chat's resting. Taps still work." Off or talked out say so.
 const RESTING = 'Chat’s resting. Taps still work.';
-const FAIL = { nokey: 'My brain isn’t switched on yet. Soon!', limit: 'I’m talked out for today. Tomorrow?', down: RESTING, net: RESTING };
+const FAIL = { nokey: 'My brain isn’t switched on yet. Soon!', limit: 'I’m talked out for today. Tomorrow?', down: RESTING, net: RESTING,
+  addkey: 'Add your Claude key in Settings.', badkey: 'Your Claude key stopped working. Check it in Settings.', scope: 'Your Claude key needs one workspace. Make a new one.',
+  nocredit: 'Your Claude key is out of credit.', busy: 'Too fast for me. Try again in a minute.' };
+const BOX = 'solo-claude-key';
+export const KEYS = {
+  get() { try { return localStorage.getItem(BOX) || ''; } catch { return ''; } },
+  set(k) { try { if (k) localStorage.setItem(BOX, k); else localStorage.removeItem(BOX); } catch {} },
+  find: t => /sk-ant-(?!admin)[\w-]{20,200}/.exec(String(t))?.[0] ?? '',                    // out of whatever was pasted
+  // One tiny message on that key: {} when it works, else { error, why? }.
+  async check(key, secret, apikey) {
+    try {
+      const r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey }, body: JSON.stringify({ secret, own: 1, key, check: 1 }) });
+      const o = await r.json().catch(() => ({})); return o.ok ? {} : { error: 'down', ...o };
+    } catch { return { error: 'net' }; }
+  },
+};
 const SESSION = 3 * 3600e3;                                     // older messages stay on screen but aren't sent
 
 let C = null;                                                   // { S, face, apply, save, digest, refresh, el, shape, shapeId, ss, su }
@@ -49,6 +66,7 @@ export function openChat(ctx) {
   el.querySelector('.ch-bk').onclick = () => history.back();
   // One-tap suggestion: Marco offers a habit, one tap adds it (Ori, 2026-12-17). Nothing is added without the tap.
   el.querySelector('.ch-ms').onclick = e => {
+    if (e.target.closest('[data-key]')) return C.askKey?.();
     const q = e.target.closest('[data-q]');
     if (q) { const m = C.S.chat[+q.dataset.q], c = m?.q?.[+q.dataset.j], age = Date.now() - (m?.at ?? 0);
       if (c && !m.qUsed && !busy && m === C.S.chat.at(-1) && age > 400 && age < SESSION) tapChip(m, c); return; }   // > 400 ms: a double tap
@@ -59,7 +77,7 @@ export function openChat(ctx) {
     C.save(); draw(); C.refresh?.();
   };
   const input = el.querySelector('.ch-tx'), btn = el.querySelector('button'), file = el.querySelector('input[type=file]'), pv = el.querySelector('.ch-pv');
-  const setBtn = () => { btn.disabled = busy || (!input.value.trim() && !photo); };
+  const setBtn = () => { btn.disabled = busy || !!C.noKey?.() || (!input.value.trim() && !photo); };
   const showPhoto = () => { pv.hidden = !photo; if (photo) pv.querySelector('img').src = photo.thumb; input.placeholder = photo ? 'Add a note (optional)' : 'Tell Marco anything…'; setBtn(); scrollEnd(); };
   file.onchange = async () => {
     const f = file.files[0]; file.value = '';
@@ -76,6 +94,7 @@ export function openChat(ctx) {
   el.querySelector('form').onsubmit = e => {
     e.preventDefault();
     if (busy) return;
+    if (C.noKey?.()) { input.blur(); return scrollEnd(); }          // nothing is sent; what he typed stays
     const t = input.value.trim();
     if (!t && !photo) return;
     const img = photo; photo = null; input.value = ''; showPhoto(); send(t, img);
@@ -120,7 +139,7 @@ const ONLY = ['name', 'why', 'cue', 'tiny', 'ifThen', 'swap'];
 // minute."; a saved plan with nothing to tap gets the habit's own setup templates once (spec 5b: Claude's fallback),
 // else "Tell someone".
 function answers(raw, plan, ss, reply) {
-  const q = (Array.isArray(raw) ? raw : []).filter(c => typeof c === 'string').map(c => c.replace(/\s+/g, ' ').trim().slice(0, 24).trim()).filter(Boolean).slice(0, 3);
+  const q = (Array.isArray(raw) ? raw : []).filter(c => typeof c === 'string').map(c => cut(c.replace(/\s+/g, ' ').trim(), 24).trim()).filter(Boolean).slice(0, 3);
   if (!ss) return [q.length ? { q, qk: 'send' } : {}];
   const qh = ss.id;
   if (plan && !ONLY.some(k => plan[k]) && plan.at == null && plan.setup) return [{ t: DO_IT, q: SD, qk: 'sd', qh }];
@@ -185,17 +204,17 @@ function draw() {
   el.querySelector('.ch-o').innerHTML = C.face();
   // Opened while chat is down (no connection, or it just failed): the resting line once at the end (not saved), unless
   // his last answer already says it.
-  const down = !busy && !!C.down?.(), rest = down && !S.chat.at(-1)?.err && !S.chat.at(-1)?.loc;
+  const noKey = !!C.noKey?.(), down = !busy && !!C.down?.(), rest = down && !noKey && !S.chat.at(-1)?.err && !S.chat.at(-1)?.loc;
   const stEl = el.querySelector('.ch-st');
-  stEl.textContent = busy ? 'typing…' : down ? 'Resting' : 'Here for you'; stEl.classList.toggle('off', down);   // mint only when it's up
-  const hello = !S.chat.length ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span><span class="ch-hint">Chats aren’t saved in the cloud</span></div>` : '';
+  stEl.textContent = busy ? 'typing…' : noKey ? 'Needs your key' : down ? 'Resting' : 'Here for you'; stEl.classList.toggle('off', down);   // mint only when it's up
+  const hello = !S.chat.length && !noKey ? `<div class="ch-m ch-mc">${S.spicy ? 'Spill. What happened today?' : 'Hi! How’s today going?'}<span class="ch-hint">Try “did gym” or “why am I tired?”</span><span class="ch-hint">Chats aren’t saved in the cloud</span></div>` : '';
   // Stale chips go; a shaping session's answers aren't offered in the normal chat (sent there they'd lose the shape).
   const last = S.chat.at(-1), live = !busy && last?.r === 'm' && last.q?.length && !last.qUsed && Date.now() - (last.at ?? 0) < SESSION
     && !(!C.ss && last.qk === 'send' && last.qh);
   el.querySelector('.ch-ms').innerHTML = (C.shape ? '' : hello) + S.chat.map((m, i) => m.hid || (C.shape && (m.at ?? 0) < C.since) ? '' :
     `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${m.photo ? `<img class="ch-ph" src="${m.photo}" alt="">` : ''}${m.t === '📷' ? '' : esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}${m.sug && !m.sugDone ? `<a class="ch-try" data-sug="${i}" role="button">＋ Try “${esc(m.sug)}”</a>` : ''}</div>`
     + (live && m === last ? `<div class="ch-qs">${m.q.map((c, j) => `<button type="button" class="ch-q" data-q="${i}" data-j="${j}">${esc(c)}</button>`).join('')}</div>` : '')).join('')
-    + (busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : rest ? `<div class="ch-m ch-mc ch-rest">${RESTING}</div>` : '');
+    + (busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : noKey ? `<div class="ch-m ch-mc">${FAIL.addkey}</div><div class="ch-qs"><button type="button" class="ch-q" data-key="1">Add my key</button></div>` : rest ? `<div class="ch-m ch-mc ch-rest">${RESTING}</div>` : '');
   C.setBtn?.(); scrollEnd();
 }
 
@@ -213,11 +232,11 @@ async function send(t, img, hid = false) {
   let out;
   try {
     const r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
-      body: JSON.stringify({ secret: S.secret, data: C.digest(), msgs, ...(img ? { img: img.data } : {}), ...(shape ? { shape } : {}) }) });
+      body: JSON.stringify({ v: 2, secret: S.secret, data: C.digest(), msgs, ...(img ? { img: img.data } : {}), ...(shape ? { shape } : {}), ...C.own?.() }) });
     out = await r.json().catch(() => ({ error: 'down' }));
   } catch { out = { error: 'net' }; }
-  busy = false;
   if (out?.error || typeof out?.reply !== 'string') {
+    busy = false;
     mine.err = 1;                                                // this message is not sent again
     S.chatErr = { at: Date.now(), e: String(out?.error || 'down') };   // the Add page hides "Shape it with Marco" for a while
     if (ss) C.su?.fail(sid);                                    // the wish is already saved: it gets its setup item (spec 5b)
@@ -228,14 +247,17 @@ async function send(t, img, hid = false) {
   } else {
     delete S.chatErr;
     let plan = null;
-    const chips = (out.actions || []).map(a => {
+    const chips = [];                                            // home's question first: another action may move it on
+    for (const a of [...(out.actions || [])].sort((x, y) => (y?.k === 'home') - (x?.k === 'home'))) {
       // In a shaping chat the plan always lands on the shaped habit (never a second one); its "Plan: …" tag isn't shown.
-      const sp = !!ss && a?.k === 'plan', act = sp ? { ...a, id: sid } : a, tag = C.apply(act, dayKey, A);
-      if (a?.k === 'plan' && tag && !tag.startsWith('Couldn’t')) { plan = act; if (sp) return null; }
-      return tag;
-    }).filter(Boolean);
+      const sp = !!ss && a?.k === 'plan', act = sp ? { ...a, id: sid } : a;
+      let tags; try { tags = [await C.apply(act, dayKey, A)].flat().filter(Boolean); } catch (e) { console.warn('chat action', a?.k, e); tags = ['Couldn’t do that']; }   // one bad action never hangs the chat
+      if (a?.k === 'plan' && tags[0] && !tags[0].startsWith('Couldn’t')) { plan = act; if (sp) continue; }
+      chips.push(...tags);
+    }
+    busy = false;
     // A shaping chat never offers a second habit: the shaped plan replaces the vague wish (spec 2B), so no Try chip there.
-    const sug = !inShape && typeof out.suggest?.name === 'string' ? out.suggest.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 38) : '';
+    const sug = !inShape && typeof out.suggest?.name === 'string' ? cut(out.suggest.name.replace(/[\r\n\t]+/g, ' ').trim(), 38) : '';
     const fresh = sug && S.habits.length < 6 && !S.habits.some(h => same(h.name, sug)) && !recent(S, sug);
     if (fresh) S.offered = [...(S.offered || []), { n: sug, at: Date.now() }].slice(-20);
     const m = { r: 'm', t: out.reply, chips, at: Date.now(), ...(fresh ? { sug } : {}) };
